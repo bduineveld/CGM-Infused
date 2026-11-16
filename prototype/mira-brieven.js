@@ -43,7 +43,15 @@
       if (!head || norm(head.textContent) !== kop) continue;
       var list = groups[i].querySelector(".submenu-list");
       if (!list || list.querySelector("[data-mira-brieven]")) continue;
-      list.appendChild(makeItem());
+      var item = makeItem();
+      // plaats direct na "Brieven + uitslagen" (logische plek bij de brieven); anders onderaan
+      var ref = null, kids = [].slice.call(list.children).filter(function (c) { return c.tagName === "UL"; });
+      for (var k = 0; k < kids.length; k++) {
+        if (kids[k].hasAttribute("data-mira-brieven")) continue;
+        var li = kids[k].querySelector("li");
+        if (li && /brieven|correspond/i.test(li.textContent)) { ref = kids[k]; break; }
+      }
+      if (ref) ref.parentNode.insertBefore(item, ref.nextSibling); else list.appendChild(item);
     }
   }
 
