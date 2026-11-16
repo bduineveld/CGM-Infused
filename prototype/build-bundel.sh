@@ -19,6 +19,8 @@ TMP="$(mktemp).js"
   cat mira-episode-icpc.js
   echo '/* 4) Woonverband-menu-item */'
   cat mira-woonverband.js
+  echo '/* 5) Tandem-overnemen (SOEP uit de brug) */'
+  cat mira-tandem.js
 } > "$TMP"
 
 # Syntaxcontrole vóór publicatie
