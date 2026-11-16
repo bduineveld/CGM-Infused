@@ -1,6 +1,14 @@
 # Mira Snelbalk - zwevend balkje dat de actieve CGM aanstuurt.
 # Per knop: eerst echt menu-pad (Top -> Child), met titel-check; faalt dat -> fallback "CGM -> Naar pagina" + paginacode.
 $ErrorActionPreference = 'Continue'
+# Verberg het eigen console-venster (een door een geplande taak gestarte PowerShell negeert soms -WindowStyle Hidden).
+try {
+  $__hide = Add-Type -Name Hide -Namespace CgmInf -PassThru -MemberDefinition '
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'
+  $__cw = $__hide::GetConsoleWindow()
+  if ($__cw -ne [System.IntPtr]::Zero) { [void]$__hide::ShowWindow($__cw, 0) }
+} catch {}
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName PresentationFramework

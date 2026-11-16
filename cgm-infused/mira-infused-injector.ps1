@@ -17,6 +17,14 @@
 param([int]$Port = 9222)
 
 $ErrorActionPreference = 'SilentlyContinue'
+# Verberg het eigen console-venster (een door een geplande taak gestarte PowerShell negeert soms -WindowStyle Hidden).
+try {
+  $__hide = Add-Type -Name Hide -Namespace CgmInf -PassThru -MemberDefinition '
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern System.IntPtr GetConsoleWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);'
+  $__cw = $__hide::GetConsoleWindow()
+  if ($__cw -ne [System.IntPtr]::Zero) { [void]$__hide::ShowWindow($__cw, 0) }
+} catch {}
 $scriptDir  = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $bundlePath = Join-Path $scriptDir 'mira-infused-bundle.js'
 $logPath    = Join-Path $scriptDir 'injector.log'
