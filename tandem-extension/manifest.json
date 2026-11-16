@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Tandem Infused (spike)",
+  "version": "0.1.0",
+  "description": "Fase 0: leest het SOEP-verslag uit Tandem (app.tandemhealth.ai), logt het en toont het in een badge.",
+  "content_scripts": [
+    {
+      "matches": ["https://app.tandemhealth.ai/*"],
+      "js": ["tandem-read.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

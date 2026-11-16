@@ -1,0 +1,27 @@
+TANDEM INFUSED - Fase 0 (spike)
+===============================
+
+Doel: bewijzen dat we het SOEP-verslag uit Tandem (app.tandemhealth.ai) kunnen uitlezen.
+De extensie toont rechtsonder een badge en logt het volledige SOEP in de console.
+
+LADEN IN VIVALDI (of Chrome)
+----------------------------
+1. Pak deze map/zip uit op de VM (onthoud waar).
+2. Ga naar:  vivaldi://extensions   (in Chrome: chrome://extensions)
+3. Zet rechtsboven "Ontwikkelaarsmodus" AAN.
+4. Klik "Uitgepakte extensie laden" en kies de map 'tandem-extension'.
+
+TESTEN
+------
+1. Open app.tandemhealth.ai en log in.
+2. Start een TEST-consult (dummy; praat wat onzin -> geen echte patient) en laat Tandem
+   een verslag (SOEP) maken, of open een bestaand testverslag.
+3. Rechtsonder verschijnt een blauwe badge:
+      "Tandem Infused - SOEP gelezen   S:.. O:.. E:.. P:.."
+   en in de console (F12 -> Console) staat het volledige SOEP-object.
+
+Zie je de badge met lengtes > 0 en het SOEP in de console, dan is Fase 0 geslaagd.
+Werkt het niet (badge blijft "nog geen SOEP-verslag"), laat het weten - dan kijk ik
+naar de live-DOM (eventueel via de debug-poort) en pas ik de selectors aan.
+
+Geen patientgegevens verlaten de pc; dit leest alleen de pagina en logt lokaal.
