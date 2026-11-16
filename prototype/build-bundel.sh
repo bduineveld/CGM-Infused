@@ -13,6 +13,8 @@ TMP="$(mktemp).js"
   cat icpc-data.js
   echo '/* 2) menu-iconen */'
   cat mira-iconen.js
+  echo '/* 2b) Brieven + gescand-snelkoppeling */'
+  cat mira-brieven.js
   echo '/* 3) Evaluatie->ICPC autocomplete */'
   cat mira-episode-icpc.js
   echo '/* 4) Woonverband-menu-item */'
