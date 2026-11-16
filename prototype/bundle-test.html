@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mira Infused — dossier (echte menustructuur · iconen · ICPC · woonverband)</title>
+<style>
+  :root{ --mira:#123a5e; --mira2:#1c5a8a; --bg:#eef2f6; --line:#d7dee6;
+         --mint:#cfe8dc; --mint2:#bfe0d1; --mint-line:#a9d2c1; --ink:#2b3a33; }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;color:#1b2733;background:var(--bg)}
+  .app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+
+  /* --- replica van de echte Mira-navbar (Angular): cgm-navbar > cgm-nl-navbargroup > submenu + submenu-list --- */
+  .navbar-wrapper{background:var(--mint);border-right:1px solid var(--mint-line);overflow:auto}
+  .cgm-navbar{padding:6px 0 30px}
+  cgm-nl-navbargroup{display:block}
+  .submenu{display:flex;align-items:center;gap:8px;padding:11px 16px;font-weight:700;color:var(--ink);
+           cursor:pointer;border-top:1px solid var(--mint-line);position:relative;user-select:none}
+  .submenu .material-icons{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--mira)}
+  .submenu::after{content:"";position:absolute;right:16px;width:9px;height:9px;border-right:2px solid #5c7067;border-bottom:2px solid #5c7067;transform:rotate(45deg)}
+  .submenu.open::after{transform:rotate(-135deg)}
+  .submenu-list{padding:4px 0 10px}
+  .submenu.closed + .submenu-list{display:none}
+  .submenu-list ul{list-style:none;margin:0;padding:0}
+  .submenu-list li{display:flex;align-items:center;padding:7px 16px 7px 40px;color:#2a3a44;cursor:pointer}
+  .submenu-list li:hover{background:var(--mint2)}
+
+  .main{min-width:0}
+  .topbar{display:flex;gap:8px;align-items:center;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line)}
+  .topbar button{font:inherit;padding:6px 12px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer}
+  .topbar button.on{background:var(--mira);color:#fff;border-color:var(--mira)}
+  .content{padding:20px 24px}
+  .pat{display:flex;gap:16px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 18px;margin-bottom:16px}
+  .pat .av{width:42px;height:42px;border-radius:50%;background:var(--mira);color:#fff;display:grid;place-items:center;font-weight:700}
+  .muted{color:#5b6b7b}
+  .card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin-bottom:16px}
+  .card h3{margin:0 0 10px;font-size:14px;color:var(--mira)}
+  .row{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+  label.fld{display:block;font-size:12px;color:#5b6b7b;margin-bottom:3px}
+  input[type=text],textarea{font:inherit;border:1px solid #c7d2df;border-radius:7px;padding:7px 10px;background:#fff;color:#1b2733}
+  input[type=text]:focus,textarea:focus{outline:2px solid #9db8d2;outline-offset:-1px;border-color:#9db8d2}
+  .titel-wrap{position:relative;min-width:360px}
+  .titel-wrap input{width:100%}
+  .code-view{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:35px;border:1px dashed #c7d2df;border-radius:7px;background:#f7fafd;color:#0e3a66;font-weight:700}
+  .soep{display:grid;grid-template-columns:30px 1fr;gap:8px 10px;align-items:start}
+  .soep .let{width:30px;height:30px;border-radius:6px;background:#eaf1f8;color:#0e3a66;font-weight:700;display:grid;place-items:center;margin-top:2px}
+  .soep textarea{width:100%;min-height:44px;resize:vertical}
+  .note{background:#fff;border:1px dashed var(--line);border-radius:8px;padding:12px 16px;color:#44566a;font-size:13px}
+  /* replica van de echte SOEP-structuur: cgm-nl-encounter-soep-form met .eval-icpc-group */
+  .soep2{display:flex;flex-direction:column;gap:10px}
+  .soep-ta{width:100%;min-height:46px;resize:vertical}
+  .eval-icpc-group{display:grid;grid-template-columns:1fr 180px;gap:12px;align-items:end}
+  .eval-icpc-group .icpc{display:flex;gap:6px;align-items:flex-end}
+  .eval-icpc-group .icpc input{width:100px}
+  .soep-icpc-search{width:35px;height:35px;border:1px solid #c7d2df;border-radius:7px;display:grid;place-items:center;cursor:pointer;background:#f7fafd;color:#0e3a66}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .legend span{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:3px 9px;font-size:12px}
+  .legend img{width:16px;height:16px}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Replica van de ECHTE dossier-navbar (Angular). Iconen + het Woonverband-item
+       worden NIET hier gezet, maar door de injectie-scripts — net als in de echte client. -->
+  <div class="navbar-wrapper">
+    <div class="cgm-navbar">
+      <cgm-nl-navbargroup class="ng-star-inserted">
+        <div class="submenu open"><i class="material-icons"></i> Favorieten</div>
+        <div class="submenu-list">
+          <ul class="ng-star-inserted"><li>Recepthistorie</li></ul>
+          <ul class="ng-star-inserted"><li>Berichten</li></ul>
+          <ul class="ng-star-inserted"><li>Bekijken uitslagen</li></ul>
+          <ul class="ng-star-inserted"><li>Portalen</li></ul>
+          <ul class="ng-star-inserted"><li>Memo</li></ul>
+          <ul class="ng-star-inserted"><li>Contraindicatie</li></ul>
+          <ul class="ng-star-inserted"><li>Intolerantie/Allergie</li></ul>
+          <ul class="ng-star-inserted"><li>NAW etiket uitgebreid</li></ul>
+          <ul class="ng-star-inserted"><li>NAW</li></ul>
+          <ul class="ng-star-inserted"><li>Mijn NHGDoc</li></ul>
+        </div>
+      </cgm-nl-navbargroup>
+      <cgm-nl-navbargroup class="ng-star-inserted">
+        <div class="submenu open"><i class="material-icons"></i> Medicatie</div>
+        <div class="submenu-list">
+          <ul class="ng-star-inserted"><li>Recepthistorie</li></ul>
+          <ul class="ng-star-inserted"><li>Grafische historie</li></ul>
+          <ul class="ng-star-inserted"><li>Gebruiksprofielen</li></ul>
+          <ul class="ng-star-inserted"><li>Bijwerkingenzoeker</li></ul>
+        </div>
+      </cgm-nl-navbargroup>
+      <cgm-nl-navbargroup class="ng-star-inserted">
+        <div class="submenu open"><i class="material-icons"></i> Dossier</div>
+        <div class="submenu-list">
+          <ul class="ng-star-inserted"><li>Behandelgrenzen</li></ul>
+          <ul class="ng-star-inserted"><li>Samenvatting</li></ul>
+          <ul class="ng-star-inserted"><li>Berichten</li></ul>
+          <ul class="ng-star-inserted"><li>Bekijken uitslagen</li></ul>
+          <ul class="ng-star-inserted"><li>Longen/Bloed/Ecg</li></ul>
+          <ul class="ng-star-inserted"><li>Dossier</li></ul>
+          <ul class="ng-star-inserted"><li>Memo</li></ul>
+          <ul class="ng-star-inserted"><li>Beleid en doel</li></ul>
+          <ul class="ng-star-inserted"><li>Familie anamnese</li></ul>
+          <!-- Woonverband wordt hier door mira-woonverband.js ingevoegd -->
+        </div>
+      </cgm-nl-navbargroup>
+      <cgm-nl-navbargroup class="ng-star-inserted">
+        <div class="submenu open"><i class="material-icons"></i> Allergieën/Intoleranties (4)</div>
+        <div class="submenu-list">
+          <ul class="ng-star-inserted"><li>Diclofenac</li></ul>
+          <ul class="ng-star-inserted"><li>Nitrofurantoine</li></ul>
+          <ul class="ng-star-inserted"><li>Penicillines</li></ul>
+          <ul class="ng-star-inserted"><li>Propyleenglycol</li></ul>
+        </div>
+      </cgm-nl-navbargroup>
+      <cgm-nl-navbargroup class="ng-star-inserted">
+        <div class="submenu open"><i class="material-icons"></i> Contraindicaties (11)</div>
+        <div class="submenu-list">
+          <ul class="ng-star-inserted"><li>Astma</li></ul>
+          <ul class="ng-star-inserted"><li>Copd</li></ul>
+          <ul class="ng-star-inserted"><li>Depressie</li></ul>
+          <ul class="ng-star-inserted"><li>Diabetes Mellitus</li></ul>
+          <ul class="ng-star-inserted"><li>Epilepsie</li></ul>
+          <ul class="ng-star-inserted"><li>Hypertensie</li></ul>
+          <ul class="ng-star-inserted"><li>Jicht</li></ul>
+          <ul class="ng-star-inserted"><li>Kinderwens (Vrouw)</li></ul>
+          <ul class="ng-star-inserted"><li>Prostaathyperplasie</li></ul>
+          <ul class="ng-star-inserted"><li>Refluxziekte</li></ul>
+          <ul class="ng-star-inserted"><li>Ulcus Pepticum</li></ul>
+        </div>
+      </cgm-nl-navbargroup>
+      <cgm-nl-navbargroup class="ng-star-inserted">
+        <div class="submenu open"><i class="material-icons"></i> Basisgegevens</div>
+        <div class="submenu-list">
+          <ul class="ng-star-inserted"><li>NAW</li></ul>
+          <ul class="ng-star-inserted"><li>Diversen</li></ul>
+          <ul class="ng-star-inserted"><li>Financieel</li></ul>
+          <ul class="ng-star-inserted"><li>Controle COV</li></ul>
+          <ul class="ng-star-inserted"><li>BSN</li></ul>
+          <ul class="ng-star-inserted"><li>Identificatie</li></ul>
+          <ul class="ng-star-inserted"><li>Betaalt voor</li></ul>
+          <ul class="ng-star-inserted"><li>Ozis detail info</li></ul>
+          <ul class="ng-star-inserted"><li>Toestemming patiënt</li></ul>
+        </div>
+      </cgm-nl-navbargroup>
+      <cgm-nl-navbargroup class="ng-star-inserted">
+        <div class="submenu open"><i class="material-icons"></i> NHGDoc</div>
+        <div class="submenu-list">
+          <ul class="ng-star-inserted"><li>Mijn NHGDoc</li></ul>
+          <ul class="ng-star-inserted"><li>Alertoverzicht</li></ul>
+        </div>
+      </cgm-nl-navbargroup>
+    </div>
+  </div>
+
+  <main class="main">
+    <div class="topbar">
+      <strong style="color:var(--mira)">Mira Infused — proef</strong>
+      <span class="muted">echte menustructuur · iconen · ICPC-autocomplete · woonverband</span>
+      <span style="flex:1"></span>
+      <button id="toggle" class="on">Iconen aan</button>
+    </div>
+    <div class="content">
+      <div class="pat">
+        <div class="av">JD</div>
+        <div>
+          <div style="font-weight:600">Jansen, Jan de — 01-01-1970 (M)</div>
+          <div class="muted">Demo-patiënt · geen echte gegevens</div>
+        </div>
+      </div>
+
+      <!-- Replica van de ECHTE SOEP-vorm (cgm-nl-encounter-soep-form). De autocomplete hangt aan de
+           Evaluatie-textarea; bij keuze wordt het ICPC-veld (.eval-icpc-group .icpc input) gevuld. -->
+      <div class="card">
+        <h3>Journaal (SOEP) — nieuw deelcontact</h3>
+        <div class="soep2">
+          <div><label class="fld">Subjectief</label>
+            <textarea class="soep-ta" placeholder="Typ de klacht en/of hulpvraag van de patiënt..."></textarea></div>
+          <div><label class="fld">Objectief</label>
+            <textarea class="soep-ta" placeholder="Typ uw observaties en bevindingen..."></textarea></div>
+          <div class="eval-icpc-group">
+            <div class="evaluatie">
+              <label class="fld">Evaluatie <span class="muted">(typ bv. "suikerziekte", "blaasontsteking" of "T90" en kies)</span></label>
+              <textarea class="soep-ta" placeholder="Typ uw evaluatie..."></textarea>
+            </div>
+            <div class="icpc">
+              <div style="flex:1"><label class="fld">ICPC</label>
+                <input type="text" placeholder="ICPC Code"></div>
+              <div class="soep-icpc-search" title="ICPC zoeken">🔍</div>
+            </div>
+          </div>
+          <div><label class="fld">Plan</label>
+            <textarea class="soep-ta" placeholder="Typ uw plan van aanpak ..."></textarea></div>
+        </div>
+      </div>
+
+      <div class="note">
+        <b>Losse proef</b> op de <b>echte menustructuur</b> (Angular: <code>cgm-navbar</code> → <code>submenu</code> →
+        <code>li</code>). Iconen, het <b>Woonverband</b>-item (in sectie Dossier) en de ICPC-autocomplete komen
+        van de scripts <code>mira-iconen.js</code>, <code>mira-woonverband.js</code> en <code>mira-episode-icpc.js</code> —
+        net als bij echte injectie in WebView2. ICPC-bron hier = demolijst; productie = NHG-tabel ICPC.
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="mira-infused-bundle.js?v=1794566557"></script>
+<script>
+  var btn=document.getElementById('toggle');
+  btn.addEventListener('click',function(){
+    document.querySelectorAll('.mira-ico').forEach(function(i){i.style.display = (i.style.display==='none'?'':'none');});
+    var on=btn.classList.toggle('on'); btn.textContent = on?'Iconen aan':'Iconen uit';
+  });
+  try{
+    var L=document.getElementById('legend'), I=window.MiraInfused.ICONS;
+    Object.keys(I).forEach(function(k){
+      var s=document.createElement('span'); s.innerHTML='<img src="'+I[k]+'">'+k; L.appendChild(s);
+    });
+  }catch(e){}
+</script>
+</body>
+</html>

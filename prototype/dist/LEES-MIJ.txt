@@ -1,0 +1,67 @@
+===========================================================
+  MIRA INFUSED - automatisch laden bij Mira-start
+===========================================================
+
+WAT DOET DIT?
+  Voegt de menu-iconen en de Woonverband-knop automatisch toe aan Mira,
+  elke keer dat je Mira gebruikt - zonder iets handmatig in de console te plakken.
+
+HOE WERKT HET (kort)?
+  - Mira's ingebouwde browser (WebView2) krijgt een lokale "debug-poort".
+  - Een klein PowerShell-scriptje (de "injector") draait op de achtergrond en
+    laadt de bundel (mira-infused-bundle.js) in elk Mira-venster zodra het opent.
+  - Er worden GEEN Mira-programmabestanden gewijzigd. Dit overleeft Mira-updates.
+
+-----------------------------------------------------------
+INSTALLEREN (eenmalig)
+-----------------------------------------------------------
+  1) Dubbelklik:  install.cmd
+       -> zet de env-var (--remote-debugging-port=9222)
+       -> maakt een opstart-snelkoppeling (start bij inloggen)
+
+  2) Sluit Mira VOLLEDIG af en start Mira opnieuw.
+       (De debug-poort wordt pas bij een nieuwe start van Mira actief.)
+
+  3) Dubbelklik:  mira-infused-start.cmd
+       -> start de injector nu meteen (hoef je niet opnieuw in te loggen).
+
+  Klaar. Open een dossier: de iconen en Woonverband verschijnen vanzelf
+  (binnen enkele seconden).
+
+-----------------------------------------------------------
+BIJWERKEN
+-----------------------------------------------------------
+  Vervang alleen het bestand mira-infused-bundle.js door een nieuwe versie.
+  De injector pakt de nieuwe bundel automatisch op (herlaad het Mira-venster
+  of open een nieuw dossier).
+
+-----------------------------------------------------------
+STOPPEN / VERWIJDEREN
+-----------------------------------------------------------
+  - Tijdelijk stoppen:  dubbelklik mira-infused-stop.cmd
+  - Niet meer automatisch starten:  verwijder de snelkoppeling "Mira Infused"
+    uit je opstartmap (Win+R -> shell:startup).
+  - Debug-poort weer uit:  verwijder de env-var
+    CGM__Mira__WebView2PageViewer__AdditionalBrowserArguments  (via
+    "Omgevingsvariabelen bewerken voor uw account"), en herstart Mira.
+
+-----------------------------------------------------------
+WERKT HET NIET? (controle)
+-----------------------------------------------------------
+  - Open in een browser:  http://localhost:9222/json
+      Zie je een lijst met Mira-vensters (JSON)? Dan staat de debug-poort aan.
+      Zie je niets? Dan is Mira niet (opnieuw) gestart NA het zetten van de env-var,
+      of de env-var staat niet goed.
+  - Draait de injector? Taakbeheer -> Details -> powershell.exe
+      (met de injector als command line). Zo niet: start mira-infused-start.cmd.
+
+-----------------------------------------------------------
+LET OP (bewuste keuze)
+-----------------------------------------------------------
+  De debug-poort luistert alleen op localhost (deze pc), maar betekent dat
+  lokale processen de Mira-webview kunnen aansturen. Op een werkstation met
+  een enkele gebruiker is dat beheersbaar; het is wel een bewuste aanpassing
+  op een medisch systeem. Jij bent de eigenaar/beheerder - jouw keuze.
+
+  De ICPC-autofill zit nu WEL in deze bundel (NHG-tabel 24, v10). Test eerst op een TESTPATIENT: typ in de Evaluatie een diagnose, kies uit de lijst - de ICPC-code komt automatisch in het veld ernaast. Leaf-codes gebruiken .00 (bv. K86.00); subtypes zoals T90.02 zoals in de tabel.
+===========================================================

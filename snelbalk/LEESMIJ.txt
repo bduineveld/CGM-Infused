@@ -1,0 +1,44 @@
+MIRA SNELBALK
+=============
+
+Een klein zwevend balkje dat bovenin je scherm verschijnt met snelkoppelingen
+naar veelgebruikte CGM-pagina's:
+
+   Agenda  -  Postverwerking  -  Recepten fiatteren  -  Recepten herhalen  -  Patient zoeken
+
+Het balkje verandert NIETS aan CGM. Bij een klik bedient het CGM's eigen menu
+(zoals jij het zelf zou doen) en navigeert zo naar de juiste pagina. Het stuurt
+altijd de CGM aan waar je op dat moment in werkt. Geen patientgegevens worden
+aangeraakt.
+
+
+INSTALLEREN
+-----------
+1. Pak deze map/zip uit op de werk-pc (bijv. op het bureaublad).
+2. Dubbelklik op:  Installeer Mira Snelbalk.cmd
+3. Het balkje verschijnt bovenin en start voortaan automatisch bij inloggen.
+
+Er zijn GEEN adminrechten nodig; alles wordt alleen voor jouw gebruiker
+geinstalleerd (in %LOCALAPPDATA%\MiraSnelbalk en een geplande taak die bij
+inloggen start - verborgen, zonder console-venster).
+
+
+GEBRUIK
+-------
+- Versleep het balkje aan het "::"-handvat naar een handige plek.
+- Klik op een knop om naar die pagina te gaan.
+- Klik op "X" om het balkje te sluiten (komt bij de volgende keer inloggen terug).
+
+
+VERWIJDEREN
+-----------
+Dubbelklik op:  Verwijder Mira Snelbalk.cmd
+(Verwijdert de snelkoppeling en de bestanden; CGM blijft ongewijzigd.)
+
+
+LET OP
+------
+- Werkt het dubbelklikken niet (scripts geblokkeerd door beleid op de werk-pc),
+  laat het dan weten; dan maken we er een variant van die wel mag draaien.
+- De positie van het balkje wordt onthouden: versleep hem een keer naar een
+  handige plek, dan komt hij daar voortaan terug.

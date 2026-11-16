@@ -1,0 +1,44 @@
+CGM INFUSED
+===========
+
+Verbeteringen aan CGM/Mira, in een pakket. Twee onderdelen:
+
+1) SNELBALK
+   Een klein zwevend balkje bovenin het scherm met snelkoppelingen:
+   Agenda - Postverwerking - Recepten fiatteren - Recepten herhalen - Patient zoeken
+   Het bedient CGM's eigen menu (zoals jij zelf zou doen) en stuurt steeds de CGM
+   aan waar je op dat moment in werkt. De positie wordt onthouden.
+
+2) DOSSIER-VERBETERINGEN (injector)
+   In het patientdossier: iconen bij allergieen/intoleranties (het icoon van het
+   geneesmiddel zelf), een reageerbuisje bij lab/uitslagen, ICPC-autoaanvulling en
+   het Woonverband-item. Dit werkt via een lokale debug-poort van CGM's WebView2;
+   er worden GEEN CGM-bestanden gewijzigd en geen patientgegevens aangeraakt.
+
+
+INSTALLEREN
+-----------
+1. Pak deze map/zip uit op de werk-pc (bijv. op het bureaublad).
+2. Dubbelklik op:  Installeer CGM Infused.cmd
+3. De snelbalk verschijnt meteen.
+4. BELANGRIJK voor de dossier-iconen: sluit Mira daarna EEN keer volledig af en
+   start opnieuw. Pas dan leest Mira de debug-poort en verschijnen de iconen.
+   (Dit is eenmalig; daarna werkt alles vanzelf, ook na updates van CGM.)
+
+Geen adminrechten nodig; alles wordt alleen voor jouw gebruiker geinstalleerd
+(in %LOCALAPPDATA%\CGMInfused, plus twee geplande taken die bij inloggen starten).
+
+
+VERWIJDEREN
+-----------
+Dubbelklik op:  Verwijder CGM Infused.cmd
+(Verwijdert de taken, de bestanden en de debug-poort-instelling. Herstart Mira
+daarna om de debug-poort weer uit te zetten. CGM blijft ongewijzigd.)
+
+
+LET OP
+------
+- Werkt het dubbelklikken niet (scripts/taken geblokkeerd door beleid op de
+  werk-pc), laat het dan weten; dan maken we een variant die wel mag draaien.
+- De dossier-iconen verschijnen pas NA een volledige Mira-herstart (eenmalig).
+- Deze installer vervangt een eventuele eerdere losse "Mira Snelbalk"-installatie.
