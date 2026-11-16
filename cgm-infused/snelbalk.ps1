@@ -251,15 +251,19 @@ $timer.Add_Tick({
   try {
     # bepaal of CGM op de voorgrond staat; zo niet, verberg de balk (valt anders over Edge/tabbladen)
     $h = [Native]::GetForegroundWindow()
-    $isCgm = $false
+    $isCgm = $false; $fgName = '(geen)'
     if ($h -ne [IntPtr]::Zero) {
       $fp = 0; [void][Native]::GetWindowThreadProcessId($h, [ref]$fp)
       $pr = Get-Process -Id $fp -ErrorAction SilentlyContinue
+      if ($pr) { $fgName = $pr.ProcessName }
       if ($pr -and $pr.ProcessName -eq $cgmName) { $script:LastCgmPid = $fp; $isCgm = $true }
     }
     $vis = if ($isCgm) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Hidden }
-    if ($win.Visibility -ne $vis) { $win.Visibility = $vis }
-  } catch {}
+    if ($win.Visibility -ne $vis) {
+      $win.Visibility = $vis
+      Log ("voorgrond=$fgName -> " + $(if ($isCgm) { 'zichtbaar' } else { 'verborgen' }))
+    }
+  } catch { Log ("tick-fout: " + $_.Exception.Message) }
 })
 $timer.Start()
 
