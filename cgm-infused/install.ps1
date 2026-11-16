@@ -56,6 +56,10 @@ $cur = [Environment]::GetEnvironmentVariable($varName, 'User')
 $envChanged = $false
 if ([string]::IsNullOrWhiteSpace($cur)) { [Environment]::SetEnvironmentVariable($varName, $flag, 'User'); $envChanged = $true }
 elseif ($cur -notmatch 'remote-debugging-port') { [Environment]::SetEnvironmentVariable($varName, ($cur.Trim() + ' ' + $flag), 'User'); $envChanged = $true }
+# Mira is een ClickOnce-app en wordt gestart door dfsvc.exe. Een al draaiende dfsvc kent de
+# nieuwe env-var niet en geeft hem dus ook niet aan Mira door. Stoppen is onschuldig: ClickOnce
+# start dfsvc vanzelf opnieuw bij de volgende Mira-start (dan met de nieuwe omgeving).
+Stop-Process -Name dfsvc -Force -ErrorAction SilentlyContinue
 
 # --- inlog-taken registreren (verborgen, geen adminrechten) ---
 function Register-LogonTask($name, $file) {
@@ -81,11 +85,13 @@ Write-Host "- Snelbalk: start bij inloggen (nu zichtbaar bovenin)."
 Write-Host "- Dossier-iconen + ICPC + Woonverband: injector draait bij inloggen."
 if ($envChanged) {
   Write-Host ""
-  Write-Host ">> BELANGRIJK: sluit Mira nu VOLLEDIG af en start opnieuw. <<"
+  Write-Host ">> BELANGRIJK: sluit Mira nu VOLLEDIG af en start opnieuw via de snelkoppeling. <<"
   Write-Host "   Pas na die ene herstart verschijnen de dossier-iconen"
   Write-Host "   (de debug-poort wordt alleen bij het opstarten van Mira gelezen)."
+  Write-Host "   Werkt het daarna nog niet: log een keer uit en weer in."
 }
 else {
   Write-Host "- De debug-poort stond al aan; de dossier-iconen zijn actief na de eerstvolgende Mira-herstart."
+  Write-Host "  Log bij problemen: $dst\injector.log"
 }
 Write-Host ""
