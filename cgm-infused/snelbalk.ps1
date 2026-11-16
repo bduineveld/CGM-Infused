@@ -158,7 +158,7 @@ function Navigate($key){
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Mira Snelbalk" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
-        Left="640" Top="4">
+        Left="640" Top="4" ShowActivated="False">
   <Window.Resources>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#EAF2FB"/>
@@ -201,7 +201,7 @@ function Navigate($key){
       </Button>
       <Button x:Name="bFiat">
         <StackPanel Orientation="Horizontal">
-          <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8FB;" FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center"/>
+          <TextBlock FontFamily="Segoe UI Symbol" Text="&#x211E;" FontSize="15" FontWeight="Bold" Margin="0,0,6,0" VerticalAlignment="Center"/>
           <TextBlock Text="Recepten fiatteren" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
@@ -247,12 +247,28 @@ $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 # actieve-CGM blijven volgen
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(400)
-$timer.Add_Tick({ Update-LastCgm })
+$timer.Add_Tick({
+  try {
+    # bepaal of CGM op de voorgrond staat; zo niet, verberg de balk (valt anders over Edge/tabbladen)
+    $h = [Native]::GetForegroundWindow()
+    $isCgm = $false
+    if ($h -ne [IntPtr]::Zero) {
+      $fp = 0; [void][Native]::GetWindowThreadProcessId($h, [ref]$fp)
+      $pr = Get-Process -Id $fp -ErrorAction SilentlyContinue
+      if ($pr -and $pr.ProcessName -eq $cgmName) { $script:LastCgmPid = $fp; $isCgm = $true }
+    }
+    $vis = if ($isCgm) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Hidden }
+    if ($win.Visibility -ne $vis) { $win.Visibility = $vis }
+  } catch {}
+})
 $timer.Start()
 
 $win.WindowStartupLocation = 'Manual'
 Load-Pos
 $win.Add_Closing({ Save-Pos })
+$win.Add_Closed({ try { $win.Dispatcher.InvokeShutdown() } catch {} })
 Log ("=== snelbalk gestart (positie {0},{1}) ===" -f [int]$win.Left, [int]$win.Top)
-[void]$win.ShowDialog()
+# Show() (niet-modaal) i.p.v. ShowDialog, zodat verbergen/tonen veilig is; eigen dispatcher-lus houdt het script levend.
+$win.Show()
+[System.Windows.Threading.Dispatcher]::Run()
 Log "=== snelbalk gesloten ==="
