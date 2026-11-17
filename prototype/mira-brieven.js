@@ -1,4 +1,4 @@
-/* Mira Infused - "Brieven + gescand"-snelkoppeling in het dossier-linkermenu.
+/* Mira Infused - "Brieven & documenten"-snelkoppeling in het dossier-linkermenu.
  * Voegt in de secties Favorieten en Dossier een item toe dat de bestaande
  * knop "Brief aanmaken (F6)" aanklikt (betrouwbaarder dan een synthetisch F6-event).
  * Zelfherstellend: wordt opnieuw toegevoegd als Angular het menu herrendert. */
@@ -25,7 +25,7 @@
       li.appendChild(img);
       li.setAttribute("data-mira-icon", "1");
     }
-    li.appendChild(document.createTextNode("Brieven + gescand"));
+    li.appendChild(document.createTextNode("Brieven & documenten"));
     li.style.cursor = "pointer";
     li.addEventListener("click", function (e) {
       e.preventDefault(); e.stopPropagation();
