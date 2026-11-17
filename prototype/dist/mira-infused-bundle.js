@@ -1374,7 +1374,7 @@ window.MiraICPC={list:ICPC,
   function normLabel(s){return (s||'').replace(/\s+/g,' ').trim().toLowerCase();}
   var RELABELS = [
     {from:'bekijken uitslagen', to:'Lab + meetwaarden', icon:'lab'},
-    {from:'berichten', to:'Brieven + uitslagen', icon:'correspondentie'},
+    {from:'berichten', to:'Brieven & uitslagen', icon:'correspondentie'},
     {from:'naw etiket eenvoudig', to:'Adresetiket', tip:'Alleen naam en adres'},
     {from:'naw etiket uitgebreid', to:'Patiëntetiket', tip:'Naam, adres, BSN, geboortedatum, verzekering'}
   ];
