@@ -1,4 +1,4 @@
-/* Mira Infused - "Brieven & documenten"-snelkoppeling in het dossier-linkermenu.
+/* Mira Infused - "Documenten"-snelkoppeling in het dossier-linkermenu.
  * Voegt in de secties Favorieten en Dossier een item toe dat de bestaande
  * knop "Brief aanmaken (F6)" aanklikt (betrouwbaarder dan een synthetisch F6-event).
  * Zelfherstellend: wordt opnieuw toegevoegd als Angular het menu herrendert. */
@@ -25,7 +25,7 @@
       li.appendChild(img);
       li.setAttribute("data-mira-icon", "1");
     }
-    li.appendChild(document.createTextNode("Brieven & documenten"));
+    li.appendChild(document.createTextNode("Documenten"));
     li.style.cursor = "pointer";
     li.addEventListener("click", function (e) {
       e.preventDefault(); e.stopPropagation();
@@ -44,14 +44,14 @@
       var list = groups[i].querySelector(".submenu-list");
       if (!list || list.querySelector("[data-mira-brieven]")) continue;
       var item = makeItem();
-      // plaats direct na "Brieven + uitslagen" (logische plek bij de brieven); anders onderaan
+      // plaats direct vóór "Brieven & uitslagen" (Documenten hoort erboven); anders onderaan
       var ref = null, kids = [].slice.call(list.children).filter(function (c) { return c.tagName === "UL"; });
       for (var k = 0; k < kids.length; k++) {
         if (kids[k].hasAttribute("data-mira-brieven")) continue;
         var li = kids[k].querySelector("li");
         if (li && /brieven|correspond/i.test(li.textContent)) { ref = kids[k]; break; }
       }
-      if (ref) ref.parentNode.insertBefore(item, ref.nextSibling); else list.appendChild(item);
+      if (ref) ref.parentNode.insertBefore(item, ref); else list.appendChild(item);
     }
   }
 
