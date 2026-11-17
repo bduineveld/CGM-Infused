@@ -1,6 +1,8 @@
-/* Mira Infused - Fase 2: "Overnemen uit Tandem" in het CGM-dossier.
+/* Mira Infused - Fase 2: Tandem-overname-engine (zonder eigen knop).
  * Haalt het SOEP-verslag van de lokale brug (127.0.0.1:8765), toont een review-modal
  * en vult de 4 SOEP-velden (Subjectief/Objectief/Evaluatie/Plan) van het actieve deelcontact.
+ * Wordt aangeroepen via window.MiraTandem.overnemen(); de UI komt later in een
+ * aparte Tandem-controlbalk.
  */
 (function () {
   "use strict";
@@ -92,24 +94,10 @@
     });
   }
 
-  // knop in het dossier (zelfherstellend), boven het SOEP-blok
-  function addButton() {
-    if (document.getElementById("mira-tandem-btn")) return;
-    var f = soepFields();
-    var anchor = f.S || f.O || f.E || f.P;
-    if (!anchor) return;
-    var host = anchor.closest(".encounter_middle_form_soep") || anchor.parentElement;
-    if (!host || !host.parentElement) return;
-    var btn = document.createElement("button");
-    btn.id = "mira-tandem-btn"; btn.type = "button";
-    btn.textContent = "⬇ Overnemen uit Tandem";
-    btn.style.cssText = "margin:4px 0;padding:5px 10px;border:0;background:#123a5e;color:#eaf2fb;border-radius:6px;cursor:pointer;font:12px system-ui,sans-serif";
-    btn.onclick = overnemen;
-    host.parentElement.insertBefore(btn, host);
-  }
-
-  function run() { addButton(); }
-  if (document.readyState !== "loading") run(); else document.addEventListener("DOMContentLoaded", run);
-  new MutationObserver(function () { run(); }).observe(document.documentElement, { childList: true, subtree: true });
+  // De losse "⬇ Overnemen uit Tandem"-knop in het dossier is verwijderd.
+  // De overneem-logica blijft beschikbaar via window.MiraTandem, zodat een
+  // toekomstige minimalistische Tandem-controlbalk (eerst een tandem-icoon,
+  // daarna start/record/pauze/samenvat/overneem - zoals Bricks Infused) hem
+  // kan aanroepen met window.MiraTandem.overnemen().
   window.MiraTandem = { overnemen: overnemen, fillSoep: fillSoep, fetchSoep: fetchSoep, soepFields: soepFields };
 })();
