@@ -225,6 +225,21 @@ function Invoke-Inject {
     if ($ws) { $ws.Dispose() }
   }
 }
+# Staat het dossier (WebView2 'cgm.mira.web-app' / Deelcontacten) op de voorgrond-view?
+# Snelle, korte CDP-check; faalt hij, dan $false (knoppen blijven dan gewoon zichtbaar).
+function Test-DossierOpen {
+  try {
+    $req = [System.Net.HttpWebRequest]::Create('http://127.0.0.1:9222/json')
+    $req.Proxy = $null; $req.Timeout = 400; $req.Method = 'GET'
+    $resp = $req.GetResponse()
+    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream())
+    $txt = $sr.ReadToEnd(); $sr.Close(); $resp.Close()
+    foreach ($t in @($txt | ConvertFrom-Json)) {
+      if ($t.type -eq 'page' -and $t.url -match 'cgm\.mira\.web-app|deelcontact|encounter') { return $true }
+    }
+  } catch {}
+  return $false
+}
 function Tandem-Overnemen {
   $soep = Bridge-Get '/soep'
   if (-not $soep) { Log 'overnemen: brug onbereikbaar'; return }
@@ -343,7 +358,7 @@ $win.FindName('bRecept').Add_Click({  Navigate 'recept' })
 $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 
 # ---------- Tandem-knoppen ----------
-$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0
+$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null
 $script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
 $script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
 $win.FindName('bTandem').Add_Click({ try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } })
@@ -370,7 +385,7 @@ $timer.Add_Tick({
       $win.Visibility = $vis
       Log ("voorgrond=$fgName -> " + $(if ($isCgm) { 'zichtbaar' } else { 'verborgen' }))
     }
-    # Tandem-status pollen (alleen als de balk zichtbaar is), ~elke 1,6 s
+    # Tandem-status + dossier-view pollen (alleen als de balk zichtbaar is), ~elke 1,6 s
     $script:tTick++
     if ($isCgm -and ($script:tTick % 4 -eq 0)) {
       $open = $false; $rec = $false
@@ -383,6 +398,17 @@ $timer.Add_Tick({
       $rt = $win.FindName('recText'); $rb = $win.FindName('bRec')
       if ($rec) { $rt.Text = ([char]0x275A + [string][char]0x275A + ' Pauze'); $rb.Background = $script:brRec }
       else { $rt.Text = ([string][char]0x25CF + ' Opnemen'); $rb.Background = $script:brNorm }
+
+      # Staat het dossier-web open? Dan doen de CGM-navigatieknoppen toch niets -> verbergen.
+      $dossier = Test-DossierOpen
+      if ($dossier -ne $script:tDossier) {
+        $script:tDossier = $dossier
+        $navVis = if ($dossier) { [System.Windows.Visibility]::Collapsed } else { [System.Windows.Visibility]::Visible }
+        foreach ($n in 'bAgenda','bPostvak','bFiat','bRecept','bPatient') {
+          $el = $win.FindName($n); if ($el) { $el.Visibility = $navVis }
+        }
+        Log ("dossier-web " + $(if ($dossier) { 'open -> navigatieknoppen verborgen' } else { 'dicht -> navigatieknoppen zichtbaar' }))
+      }
     }
   } catch { Log ("tick-fout: " + $_.Exception.Message) }
 })

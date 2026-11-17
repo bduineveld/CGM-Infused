@@ -1,8 +1,10 @@
 /* Tandem Infused - Fase 3 (bediening)
  * Draait op app.tandemhealth.ai. Taken:
  *  1) leest het SOEP-verslag (S/O/E/P) uit Tandem;
- *  2) POST't verslag + status naar de lokale brug (127.0.0.1:8765);
- *  3) haalt commando's op (record/pause/summarize) en bedient Tandem.
+ *  2) stuurt verslag + status naar de service worker (sw.js), die alles naar de brug
+ *     (127.0.0.1:8765) POST't - ook als dit tabblad achter CGM zit en de timers hier
+ *     door de browser worden geremd;
+ *  3) ontvangt commando's (record/pause/summarize) van de service worker en bedient Tandem.
  * SOEP-extractie geport uit Bricks Infused (content_juvoly.js): contenteditable-rijen met
  * labels Subjectief/Objectief/Evaluatie/Plan, met textarea-fallback op de notes-pagina.
  * De knop-selectors voor opnemen/pauze/samenvatten zijn HEURISTISCH (tekst/aria) en
@@ -10,7 +12,6 @@
  */
 (function () {
   "use strict";
-  var BRIDGE = "http://127.0.0.1:8765";
 
   function clean(s) { return String(s || "").replace(/­/g, "").replace(/\s+/g, " ").trim(); }
   var LABELS = { subjectief: "S", objectief: "O", evaluatie: "E", plan: "P" };
@@ -105,13 +106,20 @@
     return false;
   }
 
-  // ---------- brug ----------
-  function post(path, obj) {
-    // body als platte tekst => CORS-safelisted => geen preflight; de brug parse't JSON.
-    return fetch(BRIDGE + path, { method: "POST", body: JSON.stringify(obj) }).catch(function () {});
+  // ---------- verbinding met de service worker ----------
+  // De service worker POST't naar de brug en levert commando's; zijn timers worden niet
+  // door tab-zichtbaarheid geremd, dus de status blijft doorkomen als Tandem achter CGM zit.
+  var port = null;
+  function connect() {
+    try {
+      port = chrome.runtime.connect({ name: "tandem" });
+      port.onMessage.addListener(function (msg) { if (msg && msg.type === "cmd") run(msg.cmd); });
+      port.onDisconnect.addListener(function () { port = null; setTimeout(connect, 1500); });
+    } catch (e) { port = null; }
   }
-  function getCmd() {
-    return fetch(BRIDGE + "/cmd").then(function (r) { return r.json(); }).catch(function () { return null; });
+  function sendToSw(obj) {
+    if (!port) connect();
+    try { if (port) port.postMessage(obj); } catch (e) { port = null; }
   }
 
   // ---------- badge ----------
@@ -129,16 +137,11 @@
   function setBadge(txt) { ensureBadge().textContent = txt; }
 
   // ---------- lussen ----------
-  var lastSoepSig = "";
   function report() {
     try {
       var st = detectState();
-      // SOEP alleen posten als er iets staat en het veranderd is
-      if (st.hasSoep) {
-        var sig = JSON.stringify(st.soep);
-        if (sig !== lastSoepSig) { lastSoepSig = sig; post("/soep", st.soep); }
-      }
-      post("/state", { tandemOpen: true, recording: st.recording, phase: st.phase });
+      // Status + (gewijzigd) SOEP naar de service worker; die POST't en ontdubbelt.
+      sendToSw({ type: "state", recording: st.recording, phase: st.phase, soep: st.soep });
       window.TandemInfused.laatste = st.soep;
       var lens = "S:" + st.soep.S.length + " O:" + st.soep.O.length + " E:" + st.soep.E.length + " P:" + st.soep.P.length;
       setBadge("Tandem Infused - " + st.phase + (st.hasSoep ? "\nSOEP " + lens : "\n(nog geen SOEP)"));
@@ -147,9 +150,8 @@
       console.error("[Tandem Infused]", e);
     }
   }
-  function pollCmd() {
-    getCmd().then(function (j) { if (j && j.cmd) run(j.cmd); });
-  }
+  // Houdt de service worker wakker zonder een volledige DOM-uitlezing te doen.
+  function ping() { sendToSw({ type: "ping" }); }
 
   window.TandemInfused = {
     readSoep: readSoep,
@@ -164,8 +166,10 @@
     }
   };
 
+  connect();
   setInterval(report, 1500);
-  setInterval(pollCmd, 800);
+  setInterval(ping, 15000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) report(); });
   report();
-  console.log("[Tandem Infused] Fase 3 actief op", location.href, "- brug:", BRIDGE);
+  console.log("[Tandem Infused] Fase 3 actief op", location.href, "- via service worker");
 })();

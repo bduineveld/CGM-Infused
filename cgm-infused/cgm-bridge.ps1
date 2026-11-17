@@ -75,8 +75,10 @@ while ($true) {
     elseif ($path -eq '/status' -and $req.HttpMethod -eq 'GET') {
       $has = if ($script:soep -match '"[SOEP]":"[^"]') { $true } else { $false }
       $ageMs = if ($script:stateTs -eq [DateTime]::MinValue) { 999999 } else { [int]([DateTime]::UtcNow - $script:stateTs).TotalMilliseconds }
-      # Tandem geldt alleen als 'open' zolang de extensie recent iets meldde (<6 s)
-      $open = $script:tandemOpen -and ($ageMs -lt 6000)
+      # De service worker meldt tandemOpen:false meteen als het tabblad sluit, dus 'open'
+      # volgt vooral $tandemOpen. De verouderingsgrens (90 s) is enkel een vangnet voor een
+      # gecrashte worker; hij is ruim omdat het hartslag-alarm maar elke 30 s hoeft te vuren.
+      $open = $script:tandemOpen -and ($ageMs -lt 90000)
       Write-Body $res ('{"hasSoep":' + (JBool $has) + ',"ts":' + $script:ts +
         ',"tandemOpen":' + (JBool $open) + ',"recording":' + (JBool ($script:recording -and $open)) +
         ',"phase":"' + ($script:phase -replace '"','') + '","stateAgeMs":' + $ageMs + '}')

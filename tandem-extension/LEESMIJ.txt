@@ -9,6 +9,12 @@ Deze browserextensie draait op app.tandemhealth.ai en:
 Zo verschijnen in de snelbalk (naast het Tandem-icoon) de knoppen
 [Opnemen|Pauze] [Samenvatten] [Overnemen] zodra er een Tandem-venster open staat.
 
+NIEUW (v0.4): een achtergrond-"service worker" (sw.js) doet de melding naar de brug.
+Reden: zodra het Tandem-tabblad ACHTER CGM zit, remt de browser de timers in het tabblad
+zelf af en stopte de statusmelding - dan verdwenen de knoppen in de snelbalk. De service
+worker wordt niet door tab-zichtbaarheid geremd, dus de knoppen blijven nu staan zolang
+Tandem open is, en verdwijnen meteen als je het Tandem-tabblad sluit.
+
 LADEN IN VIVALDI (of Chrome)
 ----------------------------
 1. Pak deze map uit op de VM (onthoud waar).
@@ -19,6 +25,11 @@ LADEN IN VIVALDI (of Chrome)
 
 VOORWAARDE: de CGM Infused-brug moet draaien (die wordt door de CGM Infused-installer
 als inlog-taak "CGMInfused-Brug" gestart; test: http://127.0.0.1:8765/status).
+
+CONTROLE (handig): op vivaldi://extensions bij "Tandem Infused" -> "service worker"
+(of "Inspecteren"). In die console zie je of de worker commando's doorzet. Zet je het
+Tandem-tabblad op de achtergrond en blijven de knoppen in de snelbalk staan, dan werkt
+de worker goed.
 
 DE OPNAME-KNOPPEN AFSTEMMEN (eenmalig, belangrijk)
 --------------------------------------------------
