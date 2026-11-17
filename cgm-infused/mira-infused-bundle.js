@@ -1529,6 +1529,26 @@ window.MiraICPC={list:ICPC,
     if (d && d.set) d.set.call(el, v); else el.value = v;
   }
 
+  // ICPC-exclusies, bv. "Hoofdpijn [ex. N02,N89,R09]" of "[ex. venerisch]".
+  var EX_RE = /\s*\[ex\.[^\]]*\]/gi;
+  // Diagnose-titel zonder de [ex. ...]-verwijzing (wat in de Evaluatie belandt).
+  function cleanTitel(t) { return (t || "").replace(EX_RE, "").replace(/\s{2,}/g, " ").trim(); }
+  // Zet de titel in een element met de [ex. ...]-delen lichtgrijs (voor de keuzelijst).
+  function fillTitel(span, titel) {
+    span.textContent = "";
+    var s = titel || "", last = 0, m;
+    EX_RE.lastIndex = 0;
+    while ((m = EX_RE.exec(s))) {
+      if (m.index > last) span.appendChild(document.createTextNode(s.slice(last, m.index)));
+      var ex = document.createElement("span");
+      ex.className = "mira-ac-ex";
+      ex.textContent = m[0];  // incl. leidende spatie (grijze spatie is onzichtbaar)
+      span.appendChild(ex);
+      last = m.index + m[0].length;
+    }
+    if (last < s.length) span.appendChild(document.createTextNode(s.slice(last)));
+  }
+
   // teken-voor-teken typen met echte events; commit=true voegt Enter+blur toe (nodig voor ICPC-veld)
   function typeReal(el, text, commit) {
     return new Promise(function (resolve) {
@@ -1581,6 +1601,7 @@ window.MiraICPC={list:ICPC,
       ".mira-ac-item.sel,.mira-ac-item:hover{background:#dce8f4}" +
       ".mira-ac-code{flex:0 0 auto;font-weight:700;color:#0e3a66;background:#eaf1f8;border-radius:6px;padding:2px 8px;min-width:58px;text-align:center;font-variant-numeric:tabular-nums}" +
       ".mira-ac-titel{flex:1;color:#1b2733}" +
+      ".mira-ac-ex{color:#9aa7b4;font-weight:400}" +
       ".mira-ac-empty{padding:10px 12px;color:#6b7b8c}" +
       ".mira-ac-foot{padding:6px 12px;color:#8aa0b4;font-size:11px;border-top:1px solid #eef2f6;background:#fafcfe}";
     document.head.appendChild(s);
@@ -1615,7 +1636,7 @@ window.MiraICPC={list:ICPC,
           row.className = "mira-ac-item" + (i === 0 ? " sel" : "");
           row.innerHTML = '<span class="mira-ac-code"></span><span class="mira-ac-titel"></span>';
           row.querySelector(".mira-ac-code").textContent = it.code;
-          row.querySelector(".mira-ac-titel").textContent = it.titel;
+          fillTitel(row.querySelector(".mira-ac-titel"), it.titel);
           row.addEventListener("mousedown", function (e) { e.preventDefault(); choose(it); });
           box.appendChild(row);
         });
@@ -1635,7 +1656,7 @@ window.MiraICPC={list:ICPC,
       suppress = true;                       // voorkom heropenen tijdens programmatisch typen
       var cf = codeFieldFor(input);
       var chain = Promise.resolve();
-      if (cfg.setEvaluatie) chain = chain.then(function () { return typeReal(input, it.titel, false); });
+      if (cfg.setEvaluatie) chain = chain.then(function () { return typeReal(input, cleanTitel(it.titel), false); });
       if (cf) chain = chain.then(function () { return typeReal(cf, it.code, true); });
       chain.then(function () {
         suppress = false;
