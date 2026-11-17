@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Tandem Infused (spike)",
-  "version": "0.1.0",
-  "description": "Fase 0: leest het SOEP-verslag uit Tandem (app.tandemhealth.ai), logt het en toont het in een badge.",
+  "name": "Tandem Infused",
+  "version": "0.3.0",
+  "description": "Leest het SOEP-verslag uit Tandem (app.tandemhealth.ai), meldt status aan de lokale CGM Infused-brug en bedient opnemen/pauze/samenvatten op commando vanuit de snelbalk.",
+  "host_permissions": ["http://127.0.0.1:8765/*"],
   "content_scripts": [
     {
       "matches": ["https://app.tandemhealth.ai/*"],

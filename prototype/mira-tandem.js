@@ -94,10 +94,18 @@
     });
   }
 
+  // Zelfde review-modal, maar met een reeds opgehaald SOEP-object. De snelbalk haalt het
+  // verslag native bij de brug op (geen https->http mixed-content vanuit het dossier) en
+  // roept dit via CDP aan: window.MiraTandem.overnemenMet(<soep>).
+  function overnemenMet(soep) {
+    if (!hasText(soep)) { alert("Geen Tandem-verslag beschikbaar.\nStart/rond eerst een consult af in Tandem."); return; }
+    showReviewModal(soep);
+  }
+
   // De losse "⬇ Overnemen uit Tandem"-knop in het dossier is verwijderd.
   // De overneem-logica blijft beschikbaar via window.MiraTandem, zodat een
   // toekomstige minimalistische Tandem-controlbalk (eerst een tandem-icoon,
   // daarna start/record/pauze/samenvat/overneem - zoals Bricks Infused) hem
   // kan aanroepen met window.MiraTandem.overnemen().
-  window.MiraTandem = { overnemen: overnemen, fillSoep: fillSoep, fetchSoep: fetchSoep, soepFields: soepFields };
+  window.MiraTandem = { overnemen: overnemen, overnemenMet: overnemenMet, fillSoep: fillSoep, fetchSoep: fetchSoep, soepFields: soepFields };
 })();

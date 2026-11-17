@@ -1,18 +1,22 @@
-/* Tandem Infused - Fase 0 (spike)
- * Leest het SOEP-verslag uit Tandem (app.tandemhealth.ai) en toont/logt het.
- * Extractie geport uit Bricks Infused (content_juvoly.js): contenteditable-rijen met
+/* Tandem Infused - Fase 3 (bediening)
+ * Draait op app.tandemhealth.ai. Taken:
+ *  1) leest het SOEP-verslag (S/O/E/P) uit Tandem;
+ *  2) POST't verslag + status naar de lokale brug (127.0.0.1:8765);
+ *  3) haalt commando's op (record/pause/summarize) en bedient Tandem.
+ * SOEP-extractie geport uit Bricks Infused (content_juvoly.js): contenteditable-rijen met
  * labels Subjectief/Objectief/Evaluatie/Plan, met textarea-fallback op de notes-pagina.
+ * De knop-selectors voor opnemen/pauze/samenvatten zijn HEURISTISCH (tekst/aria) en
+ * moeten live op Tandem bevestigd worden: draai in de console TandemInfused.debug().
  */
 (function () {
   "use strict";
+  var BRIDGE = "http://127.0.0.1:8765";
 
-  function clean(s) {
-    return String(s || "").replace(/­/g, "").replace(/\s+/g, " ").trim();
-  }
+  function clean(s) { return String(s || "").replace(/­/g, "").replace(/\s+/g, " ").trim(); }
   var LABELS = { subjectief: "S", objectief: "O", evaluatie: "E", plan: "P" };
   function hasText(s) { return !!(s.S || s.O || s.E || s.P); }
 
-  // Verslagpagina: <li> met <label> (Subjectief, ...) + [class*="group/content"] met contenteditable.
+  // ---------- SOEP lezen ----------
   function readFromRows() {
     var out = { S: "", O: "", E: "", P: "" };
     var rows = [].slice.call(document.querySelectorAll("li")).filter(function (li) {
@@ -27,8 +31,6 @@
     });
     return out;
   }
-
-  // Notes-pagina met textareas.
   function readFromTextareas() {
     var labels = ["Subjectief", "Objectief", "Evaluatie", "Plan"], keys = ["S", "O", "E", "P"];
     var out = { S: "", O: "", E: "", P: "" };
@@ -49,11 +51,67 @@
     }
     return out;
   }
-
   function readSoep() {
     var r = readFromRows();
     if (hasText(r)) return r;
     return readFromTextareas();
+  }
+
+  // ---------- knoppen (heuristisch) ----------
+  function allButtons() {
+    return [].slice.call(document.querySelectorAll('button, [role="button"], a[role="button"]'));
+  }
+  function visible(el) {
+    if (!el || el.offsetParent === null) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+  function label(b) {
+    return ((b.getAttribute("aria-label") || "") + " " + (b.getAttribute("title") || "") + " " + (b.textContent || "")).toLowerCase();
+  }
+  var RE = {
+    start:     /consult starten|start consult|nieuw consult|start(en)? opname|opname starten|start recording/i,
+    record:    /hervat|resume|doorgaan|verder opnemen|opnemen|record|microfoon|microphone/i,
+    pause:     /pauze|pause|pauzeer/i,
+    summarize: /samenvat|genereer|generate|afrond|notitie|notes|rapport|summary|maak verslag/i
+  };
+  function findBtn(re) {
+    var cands = allButtons().filter(visible).filter(function (b) { return re.test(label(b)); });
+    return cands[0] || null;
+  }
+
+  // ---------- fase/opname afleiden ----------
+  function detectState() {
+    var soep = readSoep();
+    var pauseB = findBtn(RE.pause);
+    var startB = findBtn(RE.start);
+    var recording = !!pauseB;                 // zichtbare pauzeknop => er loopt een opname
+    var phase = "login";
+    if (hasText(soep)) phase = "notes";
+    else if (recording) phase = "recording";
+    else if (startB) phase = "ready";
+    else if (findBtn(RE.record)) phase = "paused";
+    return { soep: soep, recording: recording, phase: phase, hasSoep: hasText(soep) };
+  }
+
+  // ---------- commando's uitvoeren ----------
+  function run(cmd) {
+    var b = null;
+    if (cmd === "record") { b = findBtn(RE.start) || findBtn(RE.record); }
+    else if (cmd === "pause") { b = findBtn(RE.pause); }
+    else if (cmd === "summarize") { b = findBtn(RE.summarize); }
+    if (b) { b.click(); console.log("[Tandem Infused] commando '" + cmd + "' -> klik op:", clean(label(b)) || b); return true; }
+    console.warn("[Tandem Infused] commando '" + cmd + "': geen knop gevonden. TandemInfused.debug() toont kandidaten.");
+    return false;
+  }
+
+  // ---------- brug ----------
+  function post(path, obj) {
+    // body als platte tekst => CORS-safelisted => geen preflight; de brug parse't JSON.
+    return fetch(BRIDGE + path, { method: "POST", body: JSON.stringify(obj) }).catch(function () {});
+  }
+  function getCmd() {
+    return fetch(BRIDGE + "/cmd").then(function (r) { return r.json(); }).catch(function () { return null; });
   }
 
   // ---------- badge ----------
@@ -70,29 +128,44 @@
   }
   function setBadge(txt) { ensureBadge().textContent = txt; }
 
-  // ---------- poll ----------
-  var last = "";
-  function tick() {
+  // ---------- lussen ----------
+  var lastSoepSig = "";
+  function report() {
     try {
-      var soep = readSoep();
-      var sig = JSON.stringify(soep);
-      if (!hasText(soep)) { setBadge("Tandem Infused: nog geen SOEP-verslag"); return; }
-      if (sig !== last) {
-        last = sig;
-        console.log("[Tandem Infused] SOEP gelezen:", soep);
-        window.TandemInfused = { readSoep: readSoep, laatste: soep };
+      var st = detectState();
+      // SOEP alleen posten als er iets staat en het veranderd is
+      if (st.hasSoep) {
+        var sig = JSON.stringify(st.soep);
+        if (sig !== lastSoepSig) { lastSoepSig = sig; post("/soep", st.soep); }
       }
-      var lens = "S:" + soep.S.length + " O:" + soep.O.length + " E:" + soep.E.length + " P:" + soep.P.length;
-      var preview = (soep.E || soep.S || "").split("\n")[0].slice(0, 60);
-      setBadge("Tandem Infused - SOEP gelezen\n" + lens + (preview ? "\nE: " + preview : ""));
+      post("/state", { tandemOpen: true, recording: st.recording, phase: st.phase });
+      window.TandemInfused.laatste = st.soep;
+      var lens = "S:" + st.soep.S.length + " O:" + st.soep.O.length + " E:" + st.soep.E.length + " P:" + st.soep.P.length;
+      setBadge("Tandem Infused - " + st.phase + (st.hasSoep ? "\nSOEP " + lens : "\n(nog geen SOEP)"));
     } catch (e) {
       setBadge("Tandem Infused: fout - " + e.message);
       console.error("[Tandem Infused]", e);
     }
   }
+  function pollCmd() {
+    getCmd().then(function (j) { if (j && j.cmd) run(j.cmd); });
+  }
 
-  window.TandemInfused = { readSoep: readSoep };
-  setInterval(tick, 2000);
-  tick();
-  console.log("[Tandem Infused] Fase 0 actief op", location.href);
+  window.TandemInfused = {
+    readSoep: readSoep,
+    detectState: detectState,
+    run: run,
+    debug: function () {
+      var rows = allButtons().filter(visible).map(function (b) { return clean(label(b)).slice(0, 60); }).filter(Boolean);
+      console.log("[Tandem Infused] zichtbare knoppen:", rows);
+      console.log("[Tandem Infused] match start:", findBtn(RE.start), "record:", findBtn(RE.record),
+        "pause:", findBtn(RE.pause), "summarize:", findBtn(RE.summarize));
+      return rows;
+    }
+  };
+
+  setInterval(report, 1500);
+  setInterval(pollCmd, 800);
+  report();
+  console.log("[Tandem Infused] Fase 3 actief op", location.href, "- brug:", BRIDGE);
 })();

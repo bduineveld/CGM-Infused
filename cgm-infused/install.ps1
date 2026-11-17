@@ -6,9 +6,11 @@ $appName = 'CGM Infused'
 $dst = Join-Path $env:LOCALAPPDATA 'CGMInfused'
 $snelbalkPs1 = Join-Path $dst 'snelbalk.ps1'
 $injectorPs1 = Join-Path $dst 'mira-infused-injector.ps1'
+$bridgePs1   = Join-Path $dst 'cgm-bridge.ps1'
 $bundlePath  = Join-Path $dst 'mira-infused-bundle.js'
 $taskBar = 'CGMInfused-Snelbalk'
 $taskInj = 'CGMInfused-Injector'
+$taskBrug = 'CGMInfused-Brug'
 $uid = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $varName = 'CGM__Mira__WebView2PageViewer__AdditionalBrowserArguments'
 $flag = '--remote-debugging-port=9222'
@@ -25,7 +27,8 @@ function Remove-StartupLnk($name) {
 if ($Uninstall) {
   Stop-Proc '*snelbalk.ps1*'
   Stop-Proc '*mira-infused-injector*'
-  foreach ($t in $taskBar, $taskInj, 'MiraSnelbalk') { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }
+  Stop-Proc '*cgm-bridge*'
+  foreach ($t in $taskBar, $taskInj, $taskBrug, 'MiraSnelbalk') { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }
   Remove-StartupLnk 'Mira Infused.lnk'
   Remove-StartupLnk 'Mira Snelbalk.lnk'
   # env-var (debug-poort) terugdraaien
@@ -49,6 +52,7 @@ Remove-StartupLnk 'Mira Snelbalk.lnk'
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'snelbalk.ps1') $snelbalkPs1 -Force
 Copy-Item (Join-Path $PSScriptRoot 'mira-infused-injector.ps1') $injectorPs1 -Force
+Copy-Item (Join-Path $PSScriptRoot 'cgm-bridge.ps1') $bridgePs1 -Force
 Copy-Item (Join-Path $PSScriptRoot 'mira-infused-bundle.js') $bundlePath -Force
 
 # --- env-var (debug-poort) zetten ---
@@ -71,18 +75,23 @@ function Register-LogonTask($name, $file) {
 }
 Register-LogonTask $taskBar $snelbalkPs1
 Register-LogonTask $taskInj $injectorPs1
+Register-LogonTask $taskBrug $bridgePs1
 
 if (-not $NoLaunch) {
   Stop-Proc '*snelbalk.ps1*'
   Stop-Proc '*mira-infused-injector*'
+  Stop-Proc '*cgm-bridge*'
   Start-ScheduledTask -TaskName $taskBar
   Start-ScheduledTask -TaskName $taskInj
+  Start-ScheduledTask -TaskName $taskBrug
 }
 
 Write-Host ""
 Write-Host "$appName is geinstalleerd."
 Write-Host "- Snelbalk: start bij inloggen (nu zichtbaar bovenin)."
 Write-Host "- Dossier-iconen + ICPC + Woonverband: injector draait bij inloggen."
+Write-Host "- Tandem-brug (localhost:8765): draait bij inloggen; samen met de Tandem Infused-"
+Write-Host "  browserextensie verschijnen de Tandem-knoppen in de snelbalk zodra Tandem open staat."
 if ($envChanged) {
   Write-Host ""
   Write-Host ">> BELANGRIJK: sluit Mira nu VOLLEDIG af en start opnieuw via de snelkoppeling. <<"

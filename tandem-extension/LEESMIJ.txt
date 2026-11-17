@@ -1,27 +1,33 @@
-TANDEM INFUSED - Fase 0 (spike)
-===============================
+TANDEM INFUSED - Fase 3 (bediening via de snelbalk)
+===================================================
 
-Doel: bewijzen dat we het SOEP-verslag uit Tandem (app.tandemhealth.ai) kunnen uitlezen.
-De extensie toont rechtsonder een badge en logt het volledige SOEP in de console.
+Deze browserextensie draait op app.tandemhealth.ai en:
+ 1. leest het SOEP-verslag (S/O/E/P);
+ 2. meldt status + verslag aan de lokale CGM Infused-brug (127.0.0.1:8765);
+ 3. voert commando's uit die je in de CGM-snelbalk aanklikt: opnemen / pauze / samenvatten.
+
+Zo verschijnen in de snelbalk (naast het Tandem-icoon) de knoppen
+[Opnemen|Pauze] [Samenvatten] [Overnemen] zodra er een Tandem-venster open staat.
 
 LADEN IN VIVALDI (of Chrome)
 ----------------------------
-1. Pak deze map/zip uit op de VM (onthoud waar).
+1. Pak deze map uit op de VM (onthoud waar).
 2. Ga naar:  vivaldi://extensions   (in Chrome: chrome://extensions)
 3. Zet rechtsboven "Ontwikkelaarsmodus" AAN.
 4. Klik "Uitgepakte extensie laden" en kies de map 'tandem-extension'.
+   (Had je de vorige versie al geladen? Klik dan op "Vernieuwen/herladen".)
 
-TESTEN
-------
-1. Open app.tandemhealth.ai en log in.
-2. Start een TEST-consult (dummy; praat wat onzin -> geen echte patient) en laat Tandem
-   een verslag (SOEP) maken, of open een bestaand testverslag.
-3. Rechtsonder verschijnt een blauwe badge:
-      "Tandem Infused - SOEP gelezen   S:.. O:.. E:.. P:.."
-   en in de console (F12 -> Console) staat het volledige SOEP-object.
+VOORWAARDE: de CGM Infused-brug moet draaien (die wordt door de CGM Infused-installer
+als inlog-taak "CGMInfused-Brug" gestart; test: http://127.0.0.1:8765/status).
 
-Zie je de badge met lengtes > 0 en het SOEP in de console, dan is Fase 0 geslaagd.
-Werkt het niet (badge blijft "nog geen SOEP-verslag"), laat het weten - dan kijk ik
-naar de live-DOM (eventueel via de debug-poort) en pas ik de selectors aan.
+DE OPNAME-KNOPPEN AFSTEMMEN (eenmalig, belangrijk)
+--------------------------------------------------
+De selectors voor Opnemen/Pauze/Samenvatten zijn HEURISTISCH (op knoptekst/aria-label)
+en nog niet op de echte Tandem-knoppen bevestigd. Controleer ze zo:
+ 1. Open een TEST-consult in Tandem (dummy, geen echte patient).
+ 2. Open de console (F12 -> Console) en typ:   TandemInfused.debug()
+ 3. Je ziet de lijst zichtbare knoppen + welke als start/record/pause/summarize matchen.
+Klopt er een niet (null of verkeerde knop)? Stuur me die lijst, dan pas ik de
+tekst/aria-patronen in tandem-read.js (RE = {...}) aan.
 
-Geen patientgegevens verlaten de pc; dit leest alleen de pagina en logt lokaal.
+Geen patientgegevens verlaten de pc; alles blijft lokaal op localhost.

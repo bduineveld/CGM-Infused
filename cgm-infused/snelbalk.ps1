@@ -160,6 +160,81 @@ function Navigate($key){
   Focus-Cgm $t.Hwnd
 }
 
+# ---------- Tandem-brug (localhost:8765) ----------
+$script:BridgeBase = 'http://127.0.0.1:8765'
+function Bridge-Get($path) {
+  try {
+    $req = [System.Net.HttpWebRequest]::Create($script:BridgeBase + $path)
+    $req.Proxy = $null; $req.Timeout = 500; $req.Method = 'GET'
+    $resp = $req.GetResponse()
+    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream())
+    $txt = $sr.ReadToEnd(); $sr.Close(); $resp.Close()
+    return $txt
+  } catch { return $null }
+}
+function Bridge-PostCmd($cmd) {
+  try {
+    $wc = New-Object Net.WebClient; $wc.Proxy = $null; $wc.Encoding = [Text.Encoding]::UTF8
+    [void]$wc.UploadString(($script:BridgeBase + '/cmd'), 'POST', ('{"cmd":"' + $cmd + '"}'))
+    Log "tandem-cmd: $cmd"
+  } catch { Log ("tandem-cmd fout ($cmd): " + $_.Exception.Message) }
+}
+
+# ---------- CDP naar het dossier (poort 9222) voor 'Overnemen' ----------
+function Find-DossierWs {
+  try {
+    $wc = New-Object Net.WebClient; $wc.Proxy = $null; $wc.Encoding = [Text.Encoding]::UTF8
+    $targets = @($wc.DownloadString('http://127.0.0.1:9222/json') | ConvertFrom-Json)
+    foreach ($t in $targets) {
+      if ($t.type -ne 'page' -or -not $t.webSocketDebuggerUrl) { continue }
+      if ($t.url -match 'cgm\.mira\.web-app|deelcontact|encounter') { return $t.webSocketDebuggerUrl }
+    }
+    foreach ($t in $targets) { if ($t.type -eq 'page' -and $t.webSocketDebuggerUrl) { return $t.webSocketDebuggerUrl } }
+  } catch {}
+  return $null
+}
+# Runtime.evaluate op een WebView2-target; geeft de teruggegeven waarde (string) of een foutomschrijving.
+function Invoke-Inject {
+  param([string]$WsUrl, [string]$Expr)
+  $ws = $null
+  try {
+    $ws = New-Object System.Net.WebSockets.ClientWebSocket
+    $ct = [Threading.CancellationToken]::None
+    if (-not $ws.ConnectAsync([Uri]$WsUrl, $ct).Wait(4000)) { return 'FOUT: timeout bij verbinden' }
+    if ($ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { return "FOUT: websocket $($ws.State)" }
+    $msg = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $Expr; awaitPromise = $false; returnByValue = $true } } | ConvertTo-Json -Compress -Depth 6
+    $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
+    $seg   = New-Object System.ArraySegment[byte] -ArgumentList (,$bytes)
+    if (-not $ws.SendAsync($seg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $ct).Wait(4000)) { return 'FOUT: timeout bij verzenden' }
+    $buf = New-Object byte[] 65536
+    $ms  = New-Object System.IO.MemoryStream
+    do {
+      $rseg = New-Object System.ArraySegment[byte] -ArgumentList (,$buf)
+      $rt   = $ws.ReceiveAsync($rseg, $ct)
+      if (-not $rt.Wait(10000)) { return 'FOUT: geen antwoord binnen 10 s' }
+      $ms.Write($buf, 0, $rt.Result.Count)
+    } while (-not $rt.Result.EndOfMessage)
+    $r = [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json
+    if ($r.error) { return "FOUT: CDP $($r.error.code) $($r.error.message)" }
+    $ed = $r.result.exceptionDetails
+    if ($ed) { return "FOUT: $($ed.text) $($ed.exception.description)" }
+    return [string]$r.result.result.value
+  } catch { return ('FOUT: ' + $_.Exception.GetBaseException().Message) }
+  finally {
+    try { if ($ws -and $ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) { [void]$ws.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, '', $ct).Wait(1500) } } catch {}
+    if ($ws) { $ws.Dispose() }
+  }
+}
+function Tandem-Overnemen {
+  $soep = Bridge-Get '/soep'
+  if (-not $soep) { Log 'overnemen: brug onbereikbaar'; return }
+  $ws = Find-DossierWs
+  if (-not $ws) { Log 'overnemen: geen dossier-target op 9222'; return }
+  $expr = "(function(){try{if(window.MiraTandem&&window.MiraTandem.overnemenMet){window.MiraTandem.overnemenMet($soep);return 'OK'}return 'NO_API'}catch(e){return 'ERR:'+e.message}})()"
+  $r = Invoke-Inject -WsUrl $ws -Expr $expr
+  Log ("overnemen -> " + $r)
+}
+
 # ---------- UI ----------
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -225,6 +300,21 @@ function Navigate($key){
           <TextBlock Text="Pati&#xEB;nt zoeken" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
+      <!-- Tandem: icoon altijd zichtbaar; controls verschijnen als er een Tandem-venster open staat -->
+      <Border Width="1" Background="#2E4A6B" Margin="8,2,4,2"/>
+      <Button x:Name="bTandem" ToolTip="Tandem openen / consult">
+        <Viewbox Width="19" Height="11" VerticalAlignment="Center">
+          <Canvas Width="35.115" Height="20.556">
+            <Path Fill="#EAF2FB" Data="M 18.328,4.83 L 14.249,18.667 C 12.883,19.349 11.378,19.702 9.851,19.7 4.41,19.7 0,15.29 0,9.851 0,4.411 4.41,0 9.851,0 c 3.607,0 6.761,1.938 8.477,4.829 z"/>
+            <Path Fill="#EAF2FB" Data="m 35.115,10.536 c 0,5.525 -4.512,10.02 -10.056,10.02 -1.774,0.002 -3.516,-0.465 -5.052,-1.353 -1.484,-0.861 -2.724,-2.086 -3.603,-3.559 l -0.046,-0.076 0.901,-3.043 0.207,0.595 c 1.112,3.173 4.109,5.296 7.471,5.294 1.967,0.002 3.864,-0.729 5.321,-2.051 1.854,-1.675 2.799,-4.133 2.546,-6.619 C 32.609,7.808 31.702,6.013 30.258,4.709 28.802,3.386 26.905,2.655 24.938,2.657 23.172,2.65 21.455,3.239 20.066,4.33 L 19.567,4.719 20.489,1.606 20.568,1.567 C 21.962,0.87 23.5,0.51 25.058,0.515 c 5.545,0 10.057,4.495 10.057,10.021 z"/>
+          </Canvas>
+        </Viewbox>
+      </Button>
+      <StackPanel x:Name="tandemControls" Orientation="Horizontal" Visibility="Collapsed">
+        <Button x:Name="bRec"><TextBlock x:Name="recText" Text="&#x25CF; Opnemen" VerticalAlignment="Center"/></Button>
+        <Button x:Name="bSum" Content="Samenvatten"/>
+        <Button x:Name="bOver" Content="Overnemen"/>
+      </StackPanel>
       <Button x:Name="bClose"   Content="X" Background="#7A2E3A" Margin="8,0,0,0" Padding="8,5"/>
     </StackPanel>
   </Border>
@@ -252,6 +342,15 @@ $win.FindName('bFiat').Add_Click({    Navigate 'fiat' })
 $win.FindName('bRecept').Add_Click({  Navigate 'recept' })
 $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 
+# ---------- Tandem-knoppen ----------
+$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0
+$script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
+$script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
+$win.FindName('bTandem').Add_Click({ try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } })
+$win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'pause' } else { Bridge-PostCmd 'record' } })
+$win.FindName('bSum').Add_Click({ Bridge-PostCmd 'summarize' })
+$win.FindName('bOver').Add_Click({ Tandem-Overnemen })
+
 # actieve-CGM blijven volgen
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(400)
@@ -270,6 +369,20 @@ $timer.Add_Tick({
     if ($win.Visibility -ne $vis) {
       $win.Visibility = $vis
       Log ("voorgrond=$fgName -> " + $(if ($isCgm) { 'zichtbaar' } else { 'verborgen' }))
+    }
+    # Tandem-status pollen (alleen als de balk zichtbaar is), ~elke 1,6 s
+    $script:tTick++
+    if ($isCgm -and ($script:tTick % 4 -eq 0)) {
+      $open = $false; $rec = $false
+      $js = Bridge-Get '/status'
+      if ($js) { try { $s = $js | ConvertFrom-Json; $open = [bool]$s.tandemOpen; $rec = [bool]$s.recording } catch {} }
+      $script:tOpen = $open; $script:tRecording = $rec
+      $ctrls = $win.FindName('tandemControls')
+      $cv = if ($open) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+      if ($ctrls.Visibility -ne $cv) { $ctrls.Visibility = $cv; Log ("tandem controls -> " + $(if ($open) { 'zichtbaar' } else { 'verborgen' })) }
+      $rt = $win.FindName('recText'); $rb = $win.FindName('bRec')
+      if ($rec) { $rt.Text = ([char]0x275A + [string][char]0x275A + ' Pauze'); $rb.Background = $script:brRec }
+      else { $rt.Text = ([string][char]0x25CF + ' Opnemen'); $rb.Background = $script:brNorm }
     }
   } catch { Log ("tick-fout: " + $_.Exception.Message) }
 })
