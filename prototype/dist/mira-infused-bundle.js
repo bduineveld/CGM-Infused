@@ -803,7 +803,7 @@
 {code:"S10.03",titel:"Cellulitis [ex. S09]"},
 {code:"S11.00",titel:"Andere lokale infectie(s) huid/subcutis"},
 {code:"S11.01",titel:"Folliculitis"},
-{code:"S12.00",titel:"Beet/steek insekt"},
+{code:"S12.00",titel:"Beet/steek insect"},
 {code:"S12.01",titel:"Tekenbeet"},
 {code:"S13.00",titel:"Beet mens/dier"},
 {code:"S14.00",titel:"Brandwond/verbranding huid (elke graad)"},
@@ -1287,6 +1287,7 @@ var PRIM={"hypertensie":"K86.00","hoge bloeddruk":"K86.00","bloeddruk":"K86.00",
  * eponiemen) -> de ICPC-maligniteit-/diagnosecode. Nagekeken; korte dubbelzinnige afkortingen
  * (mm, mi, af, dm, ra, all) bewust weggelaten om ruis/misclassificatie te voorkomen. */
 var SYNX={
+"S12.00":["insekt","insectenbeet","insektenbeet","muggenbeet","wespensteek","bijensteek","steek insect"],
 "Y77.00":["prostaatcarcinoom","prostaatkanker","prostaatca"],
 "X76.00":["mammacarcinoom","borstkanker","mammaca"],
 "R84.00":["longcarcinoom","longkanker","bronchuscarcinoom","nsclc","sclc"],
