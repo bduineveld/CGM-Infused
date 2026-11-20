@@ -1314,15 +1314,19 @@ var SYNX={
 "B74.01":["ziekte van kahler","plasmacelmyeloom"],
 "N74.00":["glioom","glioblastoom","astrocytoom","hersenkanker"],
 "A79.00":["uitzaaiingen","metastasen","uitzaaiing"],
+"P77.02":["suïcidaliteit","suïcidaal","suïcidale gedachten","zelfmoord","zelfmoordgedachten"],
+"P77.00":["zelfmoordpoging","tentamen suicidii"],
 "K75.00":["myocardinfarct","acuut myocardinfarct"],
 "K77.00":["decompensatio cordis","hartdecompensatie","decompensatie"],
 "K90.00":["cva","cerebrovasculair accident"],
 "T90.00":["diabetes mellitus"],
 "P70.01":["ziekte van alzheimer","morbus alzheimer"]
 };
-(function(){var byc={},maps=[SYN,SYNX];for(var i=0;i<ICPC.length;i++)byc[ICPC[i].code]=ICPC[i];for(var m=0;m<maps.length;m++)for(var c in maps[m]){var it=byc[c];if(it)it.syn=(it.syn||[]).concat(maps[m][c]);}})();
+// diacritics weghalen (ï->i, ë->e, é->e ...) zodat zoeken zonder puntjes ook werkt
+function fold(s){return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"");}
+(function(){var byc={},maps=[SYN,SYNX];for(var i=0;i<ICPC.length;i++)byc[ICPC[i].code]=ICPC[i];for(var m=0;m<maps.length;m++)for(var c in maps[m]){var it=byc[c];if(it)it.syn=(it.syn||[]).concat(maps[m][c]);}for(var j=0;j<ICPC.length;j++){var x=ICPC[j];x.tf=fold(x.titel.toLowerCase());x.sf=(x.syn||[]).map(fold);}})();
 window.MiraICPC={list:ICPC,
- search:function(q,max){q=(q||"").trim().toLowerCase();if(q.length<1)return[];max=max||8;var toks=q.split(/\s+/).filter(function(t){return t.length>0;}),multi=toks.length>1,qesc=q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),qre=new RegExp("(^|[^a-zà-ÿ])"+qesc+"([^a-zà-ÿ]|$)");var o=[];for(var i=0;i<ICPC.length;i++){var it=ICPC[i],sc=0,code=it.code.toLowerCase(),tit=it.titel.toLowerCase();if(code===q)sc=100;else if(code.indexOf(q)===0)sc=92;else if(tit===q)sc=86;else if(tit.indexOf(q)===0)sc=80;else if(qre.test(tit))sc=76;else if(tit.indexOf(q)!==-1)sc=58;if(sc===0&&!multi&&it.syn){for(var s=0;s<it.syn.length;s++){var sy=it.syn[s];if(sy===q)sc=Math.max(sc,64);else if(sy.indexOf(q)===0)sc=Math.max(sc,60);else if(sy.indexOf(q)!==-1)sc=Math.max(sc,50);}}if(sc===0&&multi){var allT=true;for(var t=0;t<toks.length;t++){if(tit.indexOf(toks[t])===-1){allT=false;break;}}if(allT)sc=68;else{var hay=tit+" "+(it.syn?it.syn.join(" "):"");var allH=true;for(var u=0;u<toks.length;u++){if(hay.indexOf(toks[u])===-1){allH=false;break;}}if(allH)sc=62;}}if(sc>0&&PRIM[q]===it.code)sc=90;if(sc>0)o.push({it:it,sc:sc});}o.sort(function(a,b){return b.sc-a.sc||a.it.code.localeCompare(b.it.code);});return o.slice(0,max).map(function(x){return x.it;});},
+ search:function(q,max){q=fold((q||"").trim().toLowerCase());if(q.length<1)return[];max=max||8;var toks=q.split(/\s+/).filter(function(t){return t.length>0;}),multi=toks.length>1,qesc=q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),qre=new RegExp("(^|[^a-zà-ÿ])"+qesc+"([^a-zà-ÿ]|$)");var o=[];for(var i=0;i<ICPC.length;i++){var it=ICPC[i],sc=0,code=it.code.toLowerCase(),tit=it.tf;if(code===q)sc=100;else if(code.indexOf(q)===0)sc=92;else if(tit===q)sc=86;else if(tit.indexOf(q)===0)sc=80;else if(qre.test(tit))sc=76;else if(tit.indexOf(q)!==-1)sc=58;if(sc===0&&!multi&&it.sf){for(var s=0;s<it.sf.length;s++){var sy=it.sf[s];if(sy===q)sc=Math.max(sc,64);else if(sy.indexOf(q)===0)sc=Math.max(sc,60);else if(sy.indexOf(q)!==-1)sc=Math.max(sc,50);}}if(sc===0&&multi){var allT=true;for(var t=0;t<toks.length;t++){if(tit.indexOf(toks[t])===-1){allT=false;break;}}if(allT)sc=68;else{var hay=tit+" "+(it.sf?it.sf.join(" "):"");var allH=true;for(var u=0;u<toks.length;u++){if(hay.indexOf(toks[u])===-1){allH=false;break;}}if(allH)sc=62;}}if(sc>0&&PRIM[q]===it.code)sc=90;if(sc>0)o.push({it:it,sc:sc});}o.sort(function(a,b){return b.sc-a.sc||a.it.code.localeCompare(b.it.code);});return o.slice(0,max).map(function(x){return x.it;});},
  byCode:function(code){code=(code||"").trim().toUpperCase();for(var i=0;i<ICPC.length;i++)if(ICPC[i].code===code)return ICPC[i];return null;}};})();
 /* 2) menu-iconen */
 /* Mira Infused - dossiermenu-iconen  (Healthicons, CC0/MIT)
