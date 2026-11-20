@@ -101,8 +101,20 @@ while ($true) {
       Set-State "bundel niet gevonden: $bundlePath"
     } else {
       $bundle = Get-Content -LiteralPath $bundlePath -Raw -Encoding UTF8
+      # Smart phrases uit smartphrases.json meesturen (buiten de guard, zodat bewerkingen
+      # binnen enkele seconden doorkomen zonder het dossier te herladen). Her-serialiseren
+      # garandeert geldige JSON; mislukt het, dan een lege set (de bundel heeft standaardfrases).
+      $phrasesJson = '{}'
+      try {
+        $pf = Join-Path (Split-Path -Parent $bundlePath) 'smartphrases.json'
+        if (Test-Path -LiteralPath $pf) {
+          $obj = Get-Content -LiteralPath $pf -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($obj) { $phrasesJson = ($obj | ConvertTo-Json -Compress -Depth 4) }
+        }
+      } catch { $phrasesJson = '{}' }
+      $phrasesJs = "try{window.MIRA_PHRASES=$phrasesJson}catch(e){};"
       # guard: alleen uitvoeren als nog niet geladen; geeft 'OK' / 'AL' / 'FOUT: ...' terug
-      $expr = "if(window.__miraInfusedLoaded){'AL'}else{try{`n$bundle`n;`nwindow.__miraInfusedLoaded=true;'OK'}catch(e){console.error('[MiraInfused]',e);'FOUT: '+((e&&e.stack)||e)}}"
+      $expr = "$phrasesJs`nif(window.__miraInfusedLoaded){'AL'}else{try{`n$bundle`n;`nwindow.__miraInfusedLoaded=true;'OK'}catch(e){console.error('[MiraInfused]',e);'FOUT: '+((e&&e.stack)||e)}}"
 
       # 127.0.0.1 i.p.v. localhost (WebView2 luistert alleen op IPv4) en GEEN systeemproxy
       $targets = $null
