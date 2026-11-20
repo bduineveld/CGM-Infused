@@ -105,8 +105,12 @@ elseif ($cur -notmatch 'remote-debugging-port') { [Environment]::SetEnvironmentV
 # start dfsvc vanzelf opnieuw bij de volgende Mira-start (dan met de nieuwe omgeving).
 Stop-Process -Name dfsvc -Force -ErrorAction SilentlyContinue
 
-# --- standaard-terminal goedzetten zodat de verborgen start ook onder Windows Terminal lukt ---
-$termGezet = Set-ConsoleHostDefault
+# --- standaard-terminal NIET meer wijzigen (op verzoek teruggedraaid) ---
+# De register-truc (standaard-terminal = Console Host) is teruggedraaid. Gevolg: onder Windows
+# Terminal kunnen de drie console-vensters zichtbaar zijn; dat is bewust geaccepteerd. De
+# uninstaller zet een eventueel eerder gezette waarde netjes terug (Restore-TerminalDefault).
+$termGezet = $false
+Restore-TerminalDefault
 
 # --- inlog-taken registreren (verborgen, geen adminrechten) ---
 # Gewone 'powershell.exe -WindowStyle Hidden' (geen conhost --headless: dat patroon blokkeert Panda
