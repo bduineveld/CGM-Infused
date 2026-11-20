@@ -1,5 +1,5 @@
-CGM INFUSED
-===========
+CGM INFUSED  —  versie 1.4.0
+============================
 
 Verbeteringen aan CGM/Mira, in een pakket. Twee onderdelen:
 

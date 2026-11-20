@@ -3,6 +3,7 @@ param([switch]$Uninstall,[switch]$NoLaunch)
 # Geen adminrechten; installeert per gebruiker. Raakt geen CGM-programmabestanden aan.
 $ErrorActionPreference = 'Stop'
 $appName = 'CGM Infused'
+$appVersion = '1.4.0'
 $dst = Join-Path $env:LOCALAPPDATA 'CGMInfused'
 $snelbalkPs1 = Join-Path $dst 'snelbalk.ps1'
 $injectorPs1 = Join-Path $dst 'mira-infused-injector.ps1'
@@ -136,7 +137,7 @@ if (-not $NoLaunch) {
 }
 
 Write-Host ""
-Write-Host "$appName is geinstalleerd."
+Write-Host "$appName $appVersion is geinstalleerd."
 Write-Host "- Snelbalk: start bij inloggen (nu zichtbaar bovenin)."
 Write-Host "- Dossier-iconen + ICPC + Woonverband: injector draait bij inloggen."
 Write-Host "- Tandem-brug (localhost:8765): draait bij inloggen; samen met de Tandem Infused-"
