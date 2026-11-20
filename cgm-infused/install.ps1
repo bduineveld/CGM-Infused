@@ -66,24 +66,36 @@ elseif ($cur -notmatch 'remote-debugging-port') { [Environment]::SetEnvironmentV
 Stop-Process -Name dfsvc -Force -ErrorAction SilentlyContinue
 
 # --- inlog-taken registreren (verborgen, geen adminrechten) ---
-function Register-LogonTask($name, $file) {
-  $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $file + '"')
+# Starten via 'conhost.exe --headless' i.p.v. direct powershell.exe: op pc's waar Windows
+# Terminal de standaard-terminal is, verbergt de in-script ShowWindow-truc het venster niet
+# (Terminal host de console in een eigen venster). conhost --headless omzeilt die overdracht
+# volledig -> geen zichtbaar venster, terwijl de WPF-snelbalk gewoon op het bureaublad verschijnt.
+$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+# Belangrijk: twee 'conhost --headless' die exact tegelijk starten kunnen op elkaar botsen
+# (een faalt dan met resultaat 0xFFFFFFFF). Daarom krijgt elke taak een eigen opstart-
+# vertraging op de inlog-trigger, zodat ze netjes na elkaar starten.
+function Register-LogonTask($name, $file, $delay) {
+  $psArgs    = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $file + '"'
+  $action    = New-ScheduledTaskAction -Execute $conhost -Argument $psArgs
   $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $uid
+  if ($delay) { try { $trigger.Delay = $delay } catch {} }
   $principal = New-ScheduledTaskPrincipal -UserId $uid -LogonType Interactive -RunLevel Limited
   $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
   Register-ScheduledTask -TaskName $name -InputObject (New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings) -Force | Out-Null
 }
-Register-LogonTask $taskBar $snelbalkPs1
-Register-LogonTask $taskInj $injectorPs1
-Register-LogonTask $taskBrug $bridgePs1
+Register-LogonTask $taskBrug $bridgePs1   'PT2S'   # brug eerst (snelbalk pollt 'm)
+Register-LogonTask $taskBar  $snelbalkPs1 'PT4S'
+Register-LogonTask $taskInj  $injectorPs1 'PT6S'
 
 if (-not $NoLaunch) {
   Stop-Proc '*snelbalk.ps1*'
   Stop-Proc '*mira-infused-injector*'
   Stop-Proc '*cgm-bridge*'
-  Start-ScheduledTask -TaskName $taskBar
+  Start-Sleep -Milliseconds 800
+  # Gespreid starten: twee 'conhost --headless' tegelijk kunnen botsen (zie Register-LogonTask).
+  Start-ScheduledTask -TaskName $taskBrug; Start-Sleep -Milliseconds 1500
+  Start-ScheduledTask -TaskName $taskBar;  Start-Sleep -Milliseconds 1500
   Start-ScheduledTask -TaskName $taskInj
-  Start-ScheduledTask -TaskName $taskBrug
 }
 
 Write-Host ""
