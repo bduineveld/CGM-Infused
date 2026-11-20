@@ -364,71 +364,15 @@ function RefreshUitAsync {
 }
 function Update-WieLabel { $b = $win.FindName('bWie'); if ($b) { $b.Content = $script:UitPersoonLabel } }
 
-# ---------- Instellingen (tandwiel): standaard uitloop-dokter + smart phrases ----------
-$script:PhrasesFile = Join-Path $script:BaseDir 'smartphrases.json'
-$script:settingsWin = $null
-function Ensure-PhrasesFile {
-  try {
-    if (-not (Test-Path $script:PhrasesFile)) {
-      $def = @'
-{
-  "buik": "abd soepel, normale peristaltiek, wisselende tympanie, geen abnormale weerstanden",
-  "cor": "S1, S2, geen souffle",
-  "longen": "pulm VAG zonder bijgeluiden",
-  "ono": "isocore pupillen, LR+/+ OCM gb, symmetrisch gelaat, sensibiliteit symmetrisch intact, barré gb, romberg gb, koorddansersgang ongestoord, hakken/tenen gb, BPR+/+ KPR+/+ APR+/+ VZR plantairflexie bdz"
-}
-'@
-      [System.IO.File]::WriteAllText($script:PhrasesFile, $def, (New-Object System.Text.UTF8Encoding($false)))
-    }
-  } catch { Log ("phrases-seed fout: " + $_.Exception.Message) }
-}
-function Fill-DokterCombo {
-  $cb = $null; try { $cb = $script:settingsWin.FindName('cbDokter') } catch {}
-  if (-not $cb) { return }
-  $cb.Items.Clear()
-  if ($script:UitMensen) { foreach ($m in $script:UitMensen) { [void]$cb.Items.Add($m.label) } }
-  $cur = $script:UitMensen | Where-Object { $_.id -eq $script:UitPersoon } | Select-Object -First 1
-  if ($cur) { $cb.SelectedItem = $cur.label }
-}
-function Show-Settings {
-  if ($script:settingsWin) { try { if ($script:settingsWin.IsLoaded) { $script:settingsWin.Activate(); return } } catch {} }
-  [xml]$sx = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="CGM Infused - instellingen" SizeToContent="WidthAndHeight" ResizeMode="NoResize"
-        WindowStartupLocation="CenterScreen" Background="#F3F6F9" FontFamily="Segoe UI" FontSize="13">
-  <StackPanel Margin="18" Width="360">
-    <TextBlock Text="Standaard dokter (uitloop)" FontWeight="600" Foreground="#123a5e" Margin="0,0,0,4"/>
-    <ComboBox x:Name="cbDokter" Padding="4,3"/>
-    <TextBlock Text="Smart phrases" FontWeight="600" Foreground="#123a5e" Margin="0,16,0,4"/>
-    <TextBlock Text="Typ bijv.  $buik  + spatie in een dossierveld; dat wordt de volledige tekst." Foreground="#5a6b7b" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
-    <Button x:Name="bPhrases" Content="Smart phrases bewerken..." Padding="10,5" HorizontalAlignment="Left"/>
-    <TextBlock Text="Wijzigingen gelden na opslaan, binnen enkele seconden." Foreground="#5a6b7b" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
-    <Button x:Name="bSettClose" Content="Sluiten" Padding="14,5" HorizontalAlignment="Right" Margin="0,18,0,0"/>
-  </StackPanel>
-</Window>
-'@
-  try { $script:settingsWin = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $sx)) }
-  catch { Log ("instellingen laden fout: " + $_.Exception.Message); return }
-  $w = $script:settingsWin
-  if ($script:UitMensen) { Fill-DokterCombo } else { Load-UitMensenAsync { Fill-DokterCombo } }
-  $w.FindName('cbDokter').Add_SelectionChanged({
-    $c = $null; try { $c = $script:settingsWin.FindName('cbDokter') } catch {}
-    $sel = if ($c) { $c.SelectedItem } else { $null }
-    if (-not $sel -or -not $script:UitMensen) { return }
-    $m = $script:UitMensen | Where-Object { $_.label -eq $sel } | Select-Object -First 1
-    if ($m) { $script:UitPersoon = $m.id; $script:UitPersoonLabel = $m.label; Save-UitPersoon; Update-WieLabel }
-  })
-  $w.FindName('bPhrases').Add_Click({ Ensure-PhrasesFile; try { Start-Process notepad.exe $script:PhrasesFile } catch { Log ("notepad fout: " + $_.Exception.Message) } })
-  $w.FindName('bSettClose').Add_Click({ try { $script:settingsWin.Close() } catch {} })
-  $w.Add_Closed({ $script:settingsWin = $null })
-  # De snelbalk is niet-activerend, dus een nieuw venster kan achter de rest openen.
-  # Even Topmost forceren brengt 'm naar voren; daarna de pin weer los + foreground proberen.
-  $w.Topmost = $true
-  $w.Show()
-  try { $w.Activate() } catch {}
-  try { $h = (New-Object System.Windows.Interop.WindowInteropHelper($w)).Handle; [void][Native]::SetForegroundWindow($h) } catch {}
-  $w.Topmost = $false
+# ---------- Instellingen (tandwiel) -> browserpaneel in het dossier ----------
+# De instellingen (menu-iconen + smart phrases) zitten in het dossier zelf (window.MiraSettings,
+# netter + meer mogelijkheden dan een PowerShell-venster). Dit knopje opent dat paneel via CDP;
+# het is alleen ingeschakeld als er een dossier-browser open staat (zie de timer: IsEnabled).
+function Open-SettingsInDossier {
+  $ws = Find-DossierWs
+  if (-not $ws) { Log 'instellingen: geen dossier-target op 9222'; return }
+  $expr = "(function(){try{if(window.MiraSettings&&window.MiraSettings.open){window.MiraSettings.open();return 'OK'}return 'NO_API'}catch(e){return 'ERR:'+e.message}})()"
+  Log ("instellingen openen -> " + (Invoke-Inject -WsUrl $ws -Expr $expr))
 }
 
 # ---------- UI ----------
@@ -523,7 +467,7 @@ function Show-Settings {
         <Button x:Name="bU2" Content="20-30"/>
         <Button x:Name="bU3" Content="30+"/>
       </StackPanel>
-      <Button x:Name="bSettings" ToolTip="Instellingen" Margin="8,0,0,0" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center"/></Button>
+      <Button x:Name="bSettings" ToolTip="Instellingen (open een dossier)" IsEnabled="False" Margin="8,0,0,0" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center"/></Button>
       <Button x:Name="bClose"   Content="X" Background="#7A2E3A" Margin="3,0,0,0" Padding="8,5"/>
     </StackPanel>
   </Border>
@@ -590,7 +534,7 @@ $win.FindName('bU0').Add_Click({ Set-UitActive 0; Wk-PostAsync '/api/uitloop' ('
 $win.FindName('bU1').Add_Click({ Set-UitActive 1; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":1}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
 $win.FindName('bU2').Add_Click({ Set-UitActive 2; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":2}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
 $win.FindName('bU3').Add_Click({ Set-UitActive 3; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":3}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
-$win.FindName('bSettings').Add_Click({ Show-Settings })
+$win.FindName('bSettings').Add_Click({ Open-SettingsInDossier })
 
 # actieve-CGM blijven volgen
 $timer = New-Object System.Windows.Threading.DispatcherTimer
@@ -633,6 +577,7 @@ $timer.Add_Tick({
         foreach ($n in 'bAgenda','bPostvak','bFiat','bRecept','bPatient') {
           $el = $win.FindName($n); if ($el) { $el.Visibility = $navVis }
         }
+        $sb = $win.FindName('bSettings'); if ($sb) { $sb.IsEnabled = [bool]$dossier }   # instellingen alleen bij open dossier
         Log ("dossier-web " + $(if ($dossier) { 'open -> navigatieknoppen verborgen' } else { 'dicht -> navigatieknoppen zichtbaar' }))
       }
     }

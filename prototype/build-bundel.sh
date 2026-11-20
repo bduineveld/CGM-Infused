@@ -23,6 +23,8 @@ TMP="$(mktemp).js"
   cat mira-tandem.js
   echo '/* 6) Smart phrases ($buik enz.) */'
   cat mira-smartphrases.js
+  echo '/* 7) Instellingenpaneel (window.MiraSettings.open) */'
+  cat mira-settings.js
 } > "$TMP"
 
 # Syntaxcontrole vóór publicatie

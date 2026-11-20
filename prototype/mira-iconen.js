@@ -84,11 +84,54 @@
   function placeIcon(el, uri){
     var img=document.createElement('img');
     img.src=uri; img.className='mira-ico'; img.setAttribute('aria-hidden','true');
-    // kop met bestaand material-icons slot → icoon in dat slot zetten; anders vooraan invoegen
+    // kop met bestaand material-icons slot → icoon in dat slot zetten (origineel bewaren);
+    // anders vooraan invoegen
     var slot=el.querySelector(':scope > i.material-icons');
-    if(slot){ slot.textContent=''; slot.appendChild(img); slot.classList.add('mira-ico-slot'); }
-    else { el.insertBefore(img, el.firstChild); }
+    if(slot){
+      if(slot.getAttribute('data-mira-orig')===null) slot.setAttribute('data-mira-orig', slot.textContent);
+      slot.textContent=''; slot.appendChild(img); slot.classList.add('mira-ico-slot');
+    } else { el.insertBefore(img, el.firstChild); }
     el.setAttribute('data-mira-icon','1');
+  }
+  function removeIcon(el){
+    var slot=el.querySelector(':scope > i.material-icons.mira-ico-slot');
+    if(slot){
+      var inner=slot.querySelector('img.mira-ico'); if(inner) inner.remove();
+      slot.classList.remove('mira-ico-slot');
+      var orig=slot.getAttribute('data-mira-orig'); if(orig!==null) slot.textContent=orig;   // CGM-glyph terug
+    } else {
+      var img=el.querySelector(':scope > img.mira-ico'); if(img) img.remove();
+    }
+    el.removeAttribute('data-mira-icon');
+  }
+  // ---------- instellingen (localStorage 'miraSettings') ----------
+  // { iconMode:'none'|'headers'|'all', favAlways:bool }. Standaard = alleen favorieten.
+  function readSettings(){
+    var s={iconMode:'none', favAlways:true};
+    try{ var raw=localStorage.getItem('miraSettings'); if(raw){ var o=JSON.parse(raw);
+      if(o && typeof o==='object'){
+        if(o.iconMode==='none'||o.iconMode==='headers'||o.iconMode==='all') s.iconMode=o.iconMode;
+        if(typeof o.favAlways==='boolean') s.favAlways=o.favAlways;
+      } } }catch(e){}
+    return s;
+  }
+  function isHeaderEl(el){ return !!(el.matches && el.matches('.submenu')); }
+  function isLeafEl(el){ return !!(el.matches && el.matches('.submenu-list li')); }
+  function sectionName(el){
+    var grp=el.closest && el.closest('cgm-nl-navbargroup'); if(!grp) return '';
+    var head=grp.querySelector('.submenu'); return head?normLabel(head.textContent):'';
+  }
+  // Favoriet = in de native "Favorieten"-sectie (kop of item eronder).
+  function isFavorite(el){
+    if(isHeaderEl(el)) return /favoriet/.test(normLabel(el.textContent));
+    if(isLeafEl(el)) return /favoriet/.test(sectionName(el));
+    return false;
+  }
+  function wantIcon(el, st){
+    var fav=isFavorite(el);
+    if(isHeaderEl(el)){ if(st.iconMode==='all'||st.iconMode==='headers') return true; return st.favAlways && fav; }
+    if(isLeafEl(el)){ if(st.iconMode==='all') return true; return st.favAlways && fav; }
+    return false;
   }
   // hernoemingen van linkermenu-items (zelfherstellend tegen Angular-herrenders)
   function normLabel(s){return (s||'').replace(/\s+/g,' ').trim().toLowerCase();}
@@ -100,13 +143,14 @@
   ];
   function relabelSpecFor(text){ var t=normLabel(text); for(var i=0;i<RELABELS.length;i++){ var r=RELABELS[i]; if(t===r.from||t===normLabel(r.to)) return r; } return null; }
   function decorate(root){
-    var n=0, r=root||document;
+    var n=0, r=root||document, st=readSettings();
     SELECTORS.forEach(function(sel){
       r.querySelectorAll(sel).forEach(function(el){
         var rel = relabelSpecFor(el.textContent);
-        // icoon (eenmalig per element)
-        if(!el.getAttribute('data-mira-icon')){
-          var leaf = el.matches && el.matches('.submenu-list li');
+        var want = wantIcon(el, st);
+        var has = el.getAttribute('data-mira-icon');
+        if(want && !has){
+          var leaf = isLeafEl(el);
           var uri=null;
           if(rel && rel.icon) uri=ICONS[rel.icon];
           else {
@@ -116,6 +160,8 @@
             if(!uri && leaf) uri=sectionIconFor(el);
           }
           if(uri){ placeIcon(el, uri); n++; }
+        } else if(!want && has){
+          removeIcon(el);
         }
         // hernoemen (herstelt zichzelf als Angular de tekst terugzet; icoon blijft staan)
         if(rel){

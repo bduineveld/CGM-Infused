@@ -13,13 +13,18 @@
     ono: "isocore pupillen, LR+/+ OCM gb, symmetrisch gelaat, sensibiliteit symmetrisch intact, barré gb, romberg gb, koorddansersgang ongestoord, hakken/tenen gb, BPR+/+ KPR+/+ APR+/+ VZR plantairflexie bdz"
   };
 
+  function overlay(out, obj) {
+    if (!obj || typeof obj !== "object") return;
+    for (var k in obj) if (obj.hasOwnProperty(k) && typeof obj[k] === "string") out[String(k).toLowerCase().replace(/^\$/, "")] = obj[k];
+  }
   function phrases() {
     var out = {}, k;
     for (k in DEFAULTS) if (DEFAULTS.hasOwnProperty(k)) out[k.toLowerCase()] = DEFAULTS[k];
-    var ext = window.MIRA_PHRASES;
-    if (ext && typeof ext === "object") {
-      for (k in ext) if (ext.hasOwnProperty(k) && typeof ext[k] === "string") out[String(k).toLowerCase().replace(/^\$/, "")] = ext[k];
-    }
+    overlay(out, window.MIRA_PHRASES);                 // injector (smartphrases.json), fallback
+    try {                                              // instellingenpaneel (localStorage) wint
+      var raw = localStorage.getItem("miraSettings");
+      if (raw) { var s = JSON.parse(raw); if (s && s.phrases) overlay(out, s.phrases); }
+    } catch (e) {}
     return out;
   }
 
