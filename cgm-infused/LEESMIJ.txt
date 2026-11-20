@@ -1,4 +1,4 @@
-CGM INFUSED  —  versie 1.4.0
+CGM INFUSED  —  versie 1.4.1
 ============================
 
 Verbeteringen aan CGM/Mira, in een pakket. Twee onderdelen:
@@ -8,6 +8,9 @@ Verbeteringen aan CGM/Mira, in een pakket. Twee onderdelen:
    Agenda - Postverwerking - Recepten fiatteren - Recepten herhalen - Patient zoeken
    Het bedient CGM's eigen menu (zoals jij zelf zou doen) en stuurt steeds de CGM
    aan waar je op dat moment in werkt. De positie wordt onthouden.
+   Balk per ongeluk gesloten? Druk op de Windows-toets, typ "CGM Infused balk" en
+   Enter (snelkoppeling in het Start-menu). Hij komt ook vanzelf terug bij opnieuw
+   inloggen.
 
 2) DOSSIER-VERBETERINGEN (injector)
    In het patientdossier: iconen bij allergieen/intoleranties (het icoon van het

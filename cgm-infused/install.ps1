@@ -3,7 +3,7 @@ param([switch]$Uninstall,[switch]$NoLaunch)
 # Geen adminrechten; installeert per gebruiker. Raakt geen CGM-programmabestanden aan.
 $ErrorActionPreference = 'Stop'
 $appName = 'CGM Infused'
-$appVersion = '1.4.0'
+$appVersion = '1.4.1'
 $dst = Join-Path $env:LOCALAPPDATA 'CGMInfused'
 $snelbalkPs1 = Join-Path $dst 'snelbalk.ps1'
 $injectorPs1 = Join-Path $dst 'mira-infused-injector.ps1'
@@ -23,6 +23,25 @@ function Stop-Proc($match) {
 }
 function Remove-StartupLnk($name) {
   try { $w = New-Object -ComObject WScript.Shell; Remove-Item (Join-Path ($w.SpecialFolders('Startup')) $name) -ErrorAction SilentlyContinue } catch {}
+}
+
+# Start-menu-snelkoppeling om de snelbalk met een klik te heropenen (Win -> "CGM Infused").
+# Start de bestaande inlogtaak; die heeft MultipleInstances=IgnoreNew, dus er komt geen
+# tweede balk bij als er al een open staat.
+$lnkName = 'CGM Infused balk.lnk'
+function New-BalkShortcut {
+  try {
+    $w = New-Object -ComObject WScript.Shell
+    $lnk = $w.CreateShortcut((Join-Path ($w.SpecialFolders('Programs')) $lnkName))
+    $lnk.TargetPath   = (Join-Path $env:WINDIR 'System32\schtasks.exe')
+    $lnk.Arguments    = '/run /tn ' + $taskBar
+    $lnk.Description   = 'Open de CGM Infused-snelbalk opnieuw'
+    $lnk.WindowStyle   = 7   # geminimaliseerd (beperkt de korte schtasks-flits)
+    $lnk.Save()
+  } catch {}
+}
+function Remove-BalkShortcut {
+  try { $w = New-Object -ComObject WScript.Shell; Remove-Item (Join-Path ($w.SpecialFolders('Programs')) $lnkName) -ErrorAction SilentlyContinue } catch {}
 }
 
 # --- standaard-terminal op "Windows Console Host" ---
@@ -71,6 +90,7 @@ if ($Uninstall) {
   foreach ($t in $taskBar, $taskInj, $taskBrug, 'MiraSnelbalk') { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }
   Remove-StartupLnk 'Mira Infused.lnk'
   Remove-StartupLnk 'Mira Snelbalk.lnk'
+  Remove-BalkShortcut
   # env-var (debug-poort) terugdraaien
   $cur = [Environment]::GetEnvironmentVariable($varName, 'User')
   if ($cur) {
@@ -127,6 +147,9 @@ Register-LogonTask $taskBar $snelbalkPs1
 Register-LogonTask $taskInj $injectorPs1
 Register-LogonTask $taskBrug $bridgePs1
 
+# Start-menu-snelkoppeling om de balk met een klik te heropenen als hij is afgesloten.
+New-BalkShortcut
+
 if (-not $NoLaunch) {
   Stop-Proc '*snelbalk.ps1*'
   Stop-Proc '*mira-infused-injector*'
@@ -139,6 +162,7 @@ if (-not $NoLaunch) {
 Write-Host ""
 Write-Host "$appName $appVersion is geinstalleerd."
 Write-Host "- Snelbalk: start bij inloggen (nu zichtbaar bovenin)."
+Write-Host "  Per ongeluk gesloten? Win -> 'CGM Infused balk' (snelkoppeling in het Start-menu)."
 Write-Host "- Dossier-iconen + ICPC + Woonverband: injector draait bij inloggen."
 Write-Host "- Tandem-brug (localhost:8765): draait bij inloggen; samen met de Tandem Infused-"
 Write-Host "  browserextensie verschijnen de Tandem-knoppen in de snelbalk zodra Tandem open staat."
