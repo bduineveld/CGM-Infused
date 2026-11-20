@@ -263,11 +263,13 @@ $script:UitPendingDone = $null      # vervolg-actie na het laden (buiten closure
 $script:UitW = 0                    # huidige stand (0..3) voor de gekozen persoon
 $script:UitFile = Join-Path $script:BaseDir 'uitloop.txt'
 $script:UitBrush = @(
-  (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E7D4F'))),
+  (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E6DA8'))),
   (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#C9A227'))),
   (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#D2691E'))),
   (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#C0392B')))
 )
+# Klokje: wit (normaal) bij 'op tijd'; alleen kleur bij echte uitloop (10-20/20-30/30+).
+$script:brWhite = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#EAF2FB'))
 function Pretty-Id($id) { if (-not $id) { return '' }; return ($id.Substring(0,1).ToUpper() + $id.Substring(1)) }
 # De wachtkamer-calls lopen ASYNCHROON op een achtergrond-runspace (anders bevriest de hele
 # snelbalk ~10s tijdens een trage/mislukte call) en via de SYSTEEM-PROXY (zoals de browser;
@@ -350,7 +352,7 @@ function Load-UitMensenAsync([scriptblock]$done) {
 function Set-UitActive($w) {
   $script:UitW = [int]$w
   for ($i = 0; $i -lt 4; $i++) { $b = $win.FindName('bU' + $i); if ($b) { $b.Background = $(if ($i -eq $script:UitW) { $script:UitBrush[$script:UitW] } else { $script:brNorm }) } }
-  $k = $win.FindName('uitKlok'); if ($k) { $k.Foreground = $script:UitBrush[$script:UitW] }
+  $k = $win.FindName('uitKlok'); if ($k) { $k.Foreground = $(if ($script:UitW -eq 0) { $script:brWhite } else { $script:UitBrush[$script:UitW] }) }
 }
 # Huidige stand van de gekozen persoon asynchroon ophalen en de knoppen/klok bijwerken.
 function RefreshUitAsync {

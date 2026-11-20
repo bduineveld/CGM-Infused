@@ -1926,6 +1926,15 @@ window.MiraICPC={list:ICPC,
   function fetchSoep() { return fetch(BRIDGE + "/soep").then(function (r) { return r.json(); }); }
   function hasText(s) { return !!(s && (s.S || s.O || s.E || s.P)); }
 
+  // Tandem toont het plan als opsomming, maar bij kopieren vallen de streepjes weg.
+  // Heeft het plan meerdere regels, zet dan voor elke regel weer een "- ".
+  function bulletLines(t) {
+    var lines = String(t || "").replace(/\r/g, "").split("\n");
+    var nonEmpty = lines.filter(function (l) { return l.trim() !== ""; });
+    if (nonEmpty.length < 2) return String(t || "");
+    return nonEmpty.map(function (l) { return "- " + l.trim().replace(/^[-*•]\s+/, ""); }).join("\n");
+  }
+
   function fillSoep(soep, inc) {
     inc = inc || { S: true, O: true, E: true, P: true };
     var f = soepFields(), done = [];
@@ -1972,6 +1981,7 @@ window.MiraICPC={list:ICPC,
 
   function showReviewModal(soep) {
     closeModal();
+    soep = { S: (soep && soep.S) || "", O: (soep && soep.O) || "", E: (soep && soep.E) || "", P: bulletLines((soep && soep.P) || "") };
     var order = ["S", "O", "E", "P"];
     var ov = document.createElement("div");
     ov.id = "mira-tandem-modal";
