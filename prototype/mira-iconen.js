@@ -32,7 +32,7 @@
     ["recepthistorie","medicatie"], ["woonverband","home"], ["behandelgrenzen","stop"],
     ["samenvatting","samenvatting"], ["beleid","beleid"], ["doel","beleid"],
     ["familie","familie"], ["anamnese","familie"], ["basisgegevens","info"],
-    ["naw etiket","nawetiket"], ["etiket","nawetiket"], ["naw","person"],
+    ["naw etiket","label"], ["etiket","label"], ["naw","person"],
     ["nhgdoc","book"], ["nhg","book"],
     ["contra-indicatie","alert"], ["contraindicatie","alert"], ["intolerantie","allergie"],
     ["portal","globe"], ["memo","note"], ["bericht","correspondentie"],
