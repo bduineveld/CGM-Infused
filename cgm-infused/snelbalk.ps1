@@ -259,6 +259,7 @@ $script:WkBase = 'https://wachtkamer.dokterbart.nl'
 $script:UitPersoon = 'duineveld'
 $script:UitPersoonLabel = 'Duineveld'
 $script:UitMensen = $null           # lijst @{id;label}, lui geladen bij eerste opening
+$script:UitPendingDone = $null      # vervolg-actie na het laden (buiten closure, dus echte scope)
 $script:UitW = 0                    # huidige stand (0..3) voor de gekozen persoon
 $script:UitFile = Join-Path $script:BaseDir 'uitloop.txt'
 $script:UitBrush = @(
@@ -284,7 +285,7 @@ function Wk-GetAsync([string]$path, [scriptblock]$done) {
       $resp = $req.GetResponse(); $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
       $x = $sr.ReadToEnd(); $sr.Close(); $resp.Close(); return $x
     } catch { return ('ERR:' + $_.Exception.Message) }
-  }).AddArgument($url) | Out-Null
+  }).AddArgument($url)
   $async = $ps.BeginInvoke()
   $timer = New-Object System.Windows.Threading.DispatcherTimer
   $timer.Interval = [TimeSpan]::FromMilliseconds(120)
@@ -311,7 +312,7 @@ function Wk-PostAsync([string]$path, [string]$body, [scriptblock]$done) {
       $resp = $req.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close(); return ('OK:' + $code)
     } catch [System.Net.WebException] { $c = 0; try { $c = [int]$_.Exception.Response.StatusCode } catch {}; return ('ERR:' + $c) }
     catch { return 'ERR:0' }
-  }).AddArgument($url).AddArgument($body) | Out-Null
+  }).AddArgument($url).AddArgument($body)
   $async = $ps.BeginInvoke()
   $timer = New-Object System.Windows.Threading.DispatcherTimer
   $timer.Interval = [TimeSpan]::FromMilliseconds(120)
@@ -331,7 +332,11 @@ function Load-UitPersoon {
 function Save-UitPersoon { try { Set-Content -Path $script:UitFile -Value $script:UitPersoon -Encoding ASCII } catch {} }
 # Namenlijst asynchroon laden uit de publieke /api/content (team met uitloopbalk). Alleen cachen
 # als het echt lukte, zodat een mislukte poging later opnieuw geprobeerd wordt. Daarna $done().
+# LET OP: geen GetNewClosure op de callback - dat zou een eigen modulescope maken waarin een
+# $script:-schrijfactie NIET op de echte scriptscope landt (UitMensen bleef dan null). Daarom
+# is de callback een gewone scriptblock en gaat de vervolg-actie via $script:UitPendingDone.
 function Load-UitMensenAsync([scriptblock]$done) {
+  $script:UitPendingDone = $done
   Wk-GetAsync '/api/content' {
     param($c)
     if ($c -and $c -notlike 'ERR:*') {
@@ -339,8 +344,8 @@ function Load-UitMensenAsync([scriptblock]$done) {
       try { foreach ($p in @(($c | ConvertFrom-Json).team)) { if ($p.uitloopbalk) { [void]$lijst.Add(@{ id = [string]$p.id; label = (Pretty-Id ([string]$p.id)) }) } } } catch {}
       if ($lijst.Count -gt 0) { $script:UitMensen = $lijst }
     }
-    & $done
-  }.GetNewClosure()
+    if ($script:UitPendingDone) { & $script:UitPendingDone }
+  }
 }
 function Set-UitActive($w) {
   $script:UitW = [int]$w
