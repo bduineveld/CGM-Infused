@@ -422,7 +422,13 @@ function Show-Settings {
   $w.FindName('bPhrases').Add_Click({ Ensure-PhrasesFile; try { Start-Process notepad.exe $script:PhrasesFile } catch { Log ("notepad fout: " + $_.Exception.Message) } })
   $w.FindName('bSettClose').Add_Click({ try { $script:settingsWin.Close() } catch {} })
   $w.Add_Closed({ $script:settingsWin = $null })
+  # De snelbalk is niet-activerend, dus een nieuw venster kan achter de rest openen.
+  # Even Topmost forceren brengt 'm naar voren; daarna de pin weer los + foreground proberen.
+  $w.Topmost = $true
   $w.Show()
+  try { $w.Activate() } catch {}
+  try { $h = (New-Object System.Windows.Interop.WindowInteropHelper($w)).Handle; [void][Native]::SetForegroundWindow($h) } catch {}
+  $w.Topmost = $false
 }
 
 # ---------- UI ----------
