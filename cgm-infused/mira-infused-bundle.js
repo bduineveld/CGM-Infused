@@ -1949,7 +1949,8 @@ window.MiraICPC={list:ICPC,
     "*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,sans-serif}" +
     ".overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}" +
     ".box{background:#fff;max-width:640px;width:92vw;max-height:86vh;overflow:auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.4)}" +
-    ".head{background:#123a5e;color:#eaf2fb;padding:11px 16px;border-radius:10px 10px 0 0;font-weight:600;font-size:14px}" +
+    ".head{background:#123a5e;color:#eaf2fb;padding:11px 16px;border-radius:10px 10px 0 0;font-weight:600;font-size:14px;display:flex;align-items:center;gap:9px}" +
+    ".head .logo{flex:none;display:block}" +
     ".body{padding:12px 16px}" +
     ".intro{color:#5a6b7b;font-size:12px;margin:0 2px 12px}" +
     ".field{margin-bottom:12px}" +
@@ -1982,7 +1983,10 @@ window.MiraICPC={list:ICPC,
     }).join("");
     root.innerHTML = (sh ? "<style>" + MODAL_CSS + "</style>" : "") +
       '<div class="overlay"><div class="box">' +
-      '<div class="head">Overnemen uit Tandem</div>' +
+      '<div class="head"><svg class="logo" viewBox="0 0 35.115 20.556" width="22" height="13" aria-hidden="true">' +
+      '<path fill="#eaf2fb" d="M 18.328,4.83 L 14.249,18.667 C 12.883,19.349 11.378,19.702 9.851,19.7 4.41,19.7 0,15.29 0,9.851 0,4.411 4.41,0 9.851,0 c 3.607,0 6.761,1.938 8.477,4.829 z"/>' +
+      '<path fill="#eaf2fb" d="m 35.115,10.536 c 0,5.525 -4.512,10.02 -10.056,10.02 -1.774,0.002 -3.516,-0.465 -5.052,-1.353 -1.484,-0.861 -2.724,-2.086 -3.603,-3.559 l -0.046,-0.076 0.901,-3.043 0.207,0.595 c 1.112,3.173 4.109,5.296 7.471,5.294 1.967,0.002 3.864,-0.729 5.321,-2.051 1.854,-1.675 2.799,-4.133 2.546,-6.619 C 32.609,7.808 31.702,6.013 30.258,4.709 28.802,3.386 26.905,2.655 24.938,2.657 23.172,2.65 21.455,3.239 20.066,4.33 L 19.567,4.719 20.489,1.606 20.568,1.567 C 21.962,0.87 23.5,0.51 25.058,0.515 c 5.545,0 10.057,4.495 10.057,10.021 z"/></svg>' +
+      'Overnemen uit Tandem</div>' +
       '<div class="body"><p class="intro">Vink aan welke onderdelen je overneemt; de tekst kun je nog aanpassen.</p>' +
       fields +
       '<div class="foot"><button type="button" class="btn cancel">Annuleren</button>' +
