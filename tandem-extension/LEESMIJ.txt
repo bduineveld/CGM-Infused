@@ -31,14 +31,16 @@ CONTROLE (handig): op vivaldi://extensions bij "Tandem Infused" -> "service work
 Tandem-tabblad op de achtergrond en blijven de knoppen in de snelbalk staan, dan werkt
 de worker goed.
 
-DE OPNAME-KNOPPEN AFSTEMMEN (eenmalig, belangrijk)
---------------------------------------------------
-De selectors voor Opnemen/Pauze/Samenvatten zijn HEURISTISCH (op knoptekst/aria-label)
-en nog niet op de echte Tandem-knoppen bevestigd. Controleer ze zo:
- 1. Open een TEST-consult in Tandem (dummy, geen echte patient).
- 2. Open de console (F12 -> Console) en typ:   TandemInfused.debug()
- 3. Je ziet de lijst zichtbare knoppen + welke als start/record/pause/summarize matchen.
-Klopt er een niet (null of verkeerde knop)? Stuur me die lijst, dan pas ik de
-tekst/aria-patronen in tandem-read.js (RE = {...}) aan.
+DE OPNAME-KNOPPEN (v0.5)
+------------------------
+De selectors voor Consult starten / Pauze / Hervatten / Samenvatten zijn nu één-op-één
+overgenomen uit Bricks Infused (content_juvoly.js), dus bewezen werkend op Tandem:
+ - Samenvatten  = knop "Samenvatting maken" (of "Beeindigen en verslag maken")
+ - Pauze        = knop met aria-label "Pauze"
+ - Hervatten    = "Hervatten/doorgaan", anders de opname-orb
+ - Starten      = "Consult starten" / "Nieuw consult"
+Werkt een commando toch niet, controleer dan in de Tandem-console:  TandemInfused.debug()
+(let op: kies in de console linksboven eerst de context "Tandem Infused" - een content-script
+draait in een eigen wereld, dus in "top" is TandemInfused niet zichtbaar).
 
 Geen patientgegevens verlaten de pc; alles blijft lokaal op localhost.

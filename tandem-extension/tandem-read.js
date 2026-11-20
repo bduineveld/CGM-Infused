@@ -58,51 +58,92 @@
     return readFromTextareas();
   }
 
-  // ---------- knoppen (heuristisch) ----------
+  // ---------- knoppen (één-op-één uit Bricks Infused content_juvoly.js, bewezen werkend) ----------
   function allButtons() {
-    return [].slice.call(document.querySelectorAll('button, [role="button"], a[role="button"]'));
+    return [].slice.call(document.querySelectorAll('button, [role="button"], a'));
   }
   function visible(el) {
-    if (!el || el.offsetParent === null) return false;
+    if (!el) return false;
     var r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+    return r.width >= 1 || r.height >= 1;
   }
   function label(b) {
     return ((b.getAttribute("aria-label") || "") + " " + (b.getAttribute("title") || "") + " " + (b.textContent || "")).toLowerCase();
   }
-  var RE = {
-    start:     /consult starten|start consult|nieuw consult|start(en)? opname|opname starten|start recording/i,
-    record:    /hervat|resume|doorgaan|verder opnemen|opnemen|record|microfoon|microphone/i,
-    pause:     /pauze|pause|pauzeer/i,
-    summarize: /samenvat|genereer|generate|afrond|notitie|notes|rapport|summary|maak verslag/i
-  };
-  function findBtn(re) {
-    var cands = allButtons().filter(visible).filter(function (b) { return re.test(label(b)); });
-    return cands[0] || null;
+  // Tekst én aria-label LOS testen: Tandem zet er verschillende teksten in, samengeplakt matcht ^…$ nooit.
+  function btnByText(re, visibleOnly) {
+    if (visibleOnly === undefined) visibleOnly = true;
+    return allButtons().find(function (b) {
+      if (!re.test(clean(b.innerText)) && !re.test(clean(b.getAttribute("aria-label")))) return false;
+      if (visibleOnly && b.offsetParent === null && getComputedStyle(b).display === "none") return false;
+      if (visibleOnly) { var r = b.getBoundingClientRect(); if (r.width < 1 && r.height < 1) return false; }
+      return true;
+    }) || null;
+  }
+  function btnByAria(re, visibleOnly) {
+    return allButtons().find(function (b) {
+      var t = clean(b.getAttribute("aria-label") || b.innerText);
+      if (!re.test(t)) return false;
+      if (visibleOnly) { var r = b.getBoundingClientRect(); if (r.width < 1 && r.height < 1) return false; }
+      return true;
+    }) || null;
+  }
+  function startButton() {
+    return btnByText(/^(Consult starten|Een nieuw consult starten)$/i)
+      || btnByText(/^Nieuw consult$/i) || btnByText(/^Nieuw starten$/i);
+  }
+  function pauseButton() { return btnByAria(/^Pauze$/i, true); }
+  function resumeButton() {
+    var byLabel = allButtons().find(function (b) {
+      if (!visible(b)) return false;
+      var t = [b.innerText, b.getAttribute("aria-label"), b.getAttribute("title")].map(clean).join(" ");
+      return /hervat|resume|doorgaan/i.test(t) && !/pauze/i.test(t);
+    });
+    if (byLabel) return byLabel;
+    if (pauseButton()) return null;
+    var stop = document.querySelector('stop[stop-color*="--recording-blur-color"]');
+    var orb = stop && stop.closest('button, [role="button"]');
+    return visible(orb) ? orb : null;
+  }
+  function summarizeButton() {
+    return btnByText(/^Samenvatting maken$/i)
+      || allButtons().find(function (b) { return /Beëindigen en verslag maken/i.test(clean(b.innerText)); })
+      || null;
+  }
+  function isRecording() {
+    if (pauseButton()) return true;
+    return /\/encounter\/?$/i.test(location.pathname)
+      && /Luisteren/i.test(document.body ? document.body.innerText : "")
+      && !resumeButton();
+  }
+  function isPaused() {
+    if (pauseButton()) return false;
+    if (resumeButton()) return true;
+    return /\/encounter\/?$/i.test(location.pathname)
+      && /gepauzeerd|pauze/i.test(document.body ? document.body.innerText : "");
   }
 
   // ---------- fase/opname afleiden ----------
   function detectState() {
     var soep = readSoep();
-    var pauseB = findBtn(RE.pause);
-    var startB = findBtn(RE.start);
-    var recording = !!pauseB;                 // zichtbare pauzeknop => er loopt een opname
+    var has = hasText(soep);
+    var rec = isRecording();
     var phase = "login";
-    if (hasText(soep)) phase = "notes";
-    else if (recording) phase = "recording";
-    else if (startB) phase = "ready";
-    else if (findBtn(RE.record)) phase = "paused";
-    return { soep: soep, recording: recording, phase: phase, hasSoep: hasText(soep) };
+    if (has) phase = "notes";
+    else if (rec) phase = "recording";
+    else if (isPaused()) phase = "paused";
+    else if (startButton()) phase = "ready";
+    return { soep: soep, recording: rec, phase: phase, hasSoep: has };
   }
 
-  // ---------- commando's uitvoeren ----------
+  // ---------- commando's uitvoeren (Bricks-selectors) ----------
   function run(cmd) {
     var b = null;
-    if (cmd === "record") { b = findBtn(RE.start) || findBtn(RE.record); }
-    else if (cmd === "pause") { b = findBtn(RE.pause); }
-    else if (cmd === "summarize") { b = findBtn(RE.summarize); }
-    if (b) { b.click(); console.log("[Tandem Infused] commando '" + cmd + "' -> klik op:", clean(label(b)) || b); return true; }
-    console.warn("[Tandem Infused] commando '" + cmd + "': geen knop gevonden. TandemInfused.debug() toont kandidaten.");
+    if (cmd === "record") { b = startButton() || resumeButton(); }
+    else if (cmd === "pause") { b = pauseButton(); }
+    else if (cmd === "summarize") { b = summarizeButton(); }
+    if (b) { try { b.click(); } catch (e) {} console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }
+    console.warn("[Tandem Infused] '" + cmd + "': knop niet gevonden (juiste fase? TandemInfused.debug()).");
     return false;
   }
 
@@ -160,8 +201,8 @@
     debug: function () {
       var rows = allButtons().filter(visible).map(function (b) { return clean(label(b)).slice(0, 60); }).filter(Boolean);
       console.log("[Tandem Infused] zichtbare knoppen:", rows);
-      console.log("[Tandem Infused] match start:", findBtn(RE.start), "record:", findBtn(RE.record),
-        "pause:", findBtn(RE.pause), "summarize:", findBtn(RE.summarize));
+      console.log("[Tandem Infused] start:", startButton(), "pause:", pauseButton(), "resume:", resumeButton(),
+        "summarize:", summarizeButton(), "recording:", isRecording());
       return rows;
     }
   };
