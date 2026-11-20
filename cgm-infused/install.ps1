@@ -24,6 +24,45 @@ function Remove-StartupLnk($name) {
   try { $w = New-Object -ComObject WScript.Shell; Remove-Item (Join-Path ($w.SpecialFolders('Startup')) $name) -ErrorAction SilentlyContinue } catch {}
 }
 
+# --- standaard-terminal op "Windows Console Host" ---
+# De scripts verbergen hun eigen console met ShowWindow(GetConsoleWindow()). Dat werkt alleen als
+# de standaard-terminal Console Host is; staat Windows Terminal ingesteld, dan host die de console
+# in een eigen venster dat zich zo niet laat verbergen -> dan komen snelbalk/injector/brug als
+# zichtbare schermpjes op. We starten powershell daarom gewoon (geen conhost --headless; dat patroon
+# blokkeert Panda als "verborgen PowerShell") en zetten in plaats daarvan de terminal-voorkeur goed.
+$terminalPrevFile = Join-Path $dst 'terminal-prev.txt'
+$CONHOST_GUID = '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}'
+function Set-ConsoleHostDefault {
+  try {
+    if (-not (Test-Path 'HKCU:\Console')) { New-Item -Path 'HKCU:\Console' -Force | Out-Null }
+    $curC = (Get-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationConsole' -ErrorAction SilentlyContinue).DelegationConsole
+    $curT = (Get-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationTerminal' -ErrorAction SilentlyContinue).DelegationTerminal
+    if (-not (Test-Path $terminalPrevFile) -and $curC -ne $CONHOST_GUID) {
+      New-Item -ItemType Directory -Force -Path $dst | Out-Null
+      Set-Content -Path $terminalPrevFile -Value (([string]$curC) + "`n" + ([string]$curT)) -Encoding ASCII
+    }
+    New-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationConsole'  -Value $CONHOST_GUID -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationTerminal' -Value $CONHOST_GUID -PropertyType String -Force | Out-Null
+    return $true
+  } catch { return $false }
+}
+function Restore-TerminalDefault {
+  try {
+    if (Test-Path $terminalPrevFile) {
+      $lines = @(Get-Content $terminalPrevFile)
+      $pc = if ($lines.Count -ge 1) { $lines[0].Trim() } else { '' }
+      $pt = if ($lines.Count -ge 2) { $lines[1].Trim() } else { '' }
+      if ($pc) { New-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationConsole' -Value $pc -PropertyType String -Force | Out-Null }
+      else { Remove-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationConsole' -ErrorAction SilentlyContinue }
+      if ($pt) { New-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationTerminal' -Value $pt -PropertyType String -Force | Out-Null }
+      else { Remove-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationTerminal' -ErrorAction SilentlyContinue }
+    } else {
+      Remove-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationConsole' -ErrorAction SilentlyContinue
+      Remove-ItemProperty -Path 'HKCU:\Console' -Name 'DelegationTerminal' -ErrorAction SilentlyContinue
+    }
+  } catch {}
+}
+
 if ($Uninstall) {
   Stop-Proc '*snelbalk.ps1*'
   Stop-Proc '*mira-infused-injector*'
@@ -37,6 +76,7 @@ if ($Uninstall) {
     if ($cur.Trim() -eq $flag) { [Environment]::SetEnvironmentVariable($varName, $null, 'User') }
     else { $new = (($cur -replace [regex]::Escape($flag), '') -replace '\s+', ' ').Trim(); [Environment]::SetEnvironmentVariable($varName, $new, 'User') }
   }
+  Restore-TerminalDefault   # standaard-terminal terugzetten zoals hij was (vóór Remove-Item $dst)
   Remove-Item $dst -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host "$appName is verwijderd. Herstart Mira om de debug-poort uit te zetten. CGM blijft ongewijzigd."
   return
@@ -65,37 +105,30 @@ elseif ($cur -notmatch 'remote-debugging-port') { [Environment]::SetEnvironmentV
 # start dfsvc vanzelf opnieuw bij de volgende Mira-start (dan met de nieuwe omgeving).
 Stop-Process -Name dfsvc -Force -ErrorAction SilentlyContinue
 
+# --- standaard-terminal goedzetten zodat de verborgen start ook onder Windows Terminal lukt ---
+$termGezet = Set-ConsoleHostDefault
+
 # --- inlog-taken registreren (verborgen, geen adminrechten) ---
-# Starten via 'conhost.exe --headless' i.p.v. direct powershell.exe: op pc's waar Windows
-# Terminal de standaard-terminal is, verbergt de in-script ShowWindow-truc het venster niet
-# (Terminal host de console in een eigen venster). conhost --headless omzeilt die overdracht
-# volledig -> geen zichtbaar venster, terwijl de WPF-snelbalk gewoon op het bureaublad verschijnt.
-$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
-# Belangrijk: twee 'conhost --headless' die exact tegelijk starten kunnen op elkaar botsen
-# (een faalt dan met resultaat 0xFFFFFFFF). Daarom krijgt elke taak een eigen opstart-
-# vertraging op de inlog-trigger, zodat ze netjes na elkaar starten.
-function Register-LogonTask($name, $file, $delay) {
-  $psArgs    = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $file + '"'
-  $action    = New-ScheduledTaskAction -Execute $conhost -Argument $psArgs
+# Gewone 'powershell.exe -WindowStyle Hidden' (geen conhost --headless: dat patroon blokkeert Panda
+# als verborgen PowerShell). Geen venster dankzij Console Host + de ShowWindow-truc in de scripts.
+function Register-LogonTask($name, $file) {
+  $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $file + '"')
   $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $uid
-  if ($delay) { try { $trigger.Delay = $delay } catch {} }
   $principal = New-ScheduledTaskPrincipal -UserId $uid -LogonType Interactive -RunLevel Limited
   $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
   Register-ScheduledTask -TaskName $name -InputObject (New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings) -Force | Out-Null
 }
-Register-LogonTask $taskBrug $bridgePs1   'PT2S'   # brug eerst (snelbalk pollt 'm)
-Register-LogonTask $taskBar  $snelbalkPs1 'PT4S'
-Register-LogonTask $taskInj  $injectorPs1 'PT6S'
+Register-LogonTask $taskBar $snelbalkPs1
+Register-LogonTask $taskInj $injectorPs1
+Register-LogonTask $taskBrug $bridgePs1
 
 if (-not $NoLaunch) {
   Stop-Proc '*snelbalk.ps1*'
   Stop-Proc '*mira-infused-injector*'
   Stop-Proc '*cgm-bridge*'
-  Start-Sleep -Milliseconds 800
-  # Gespreid starten: twee 'conhost --headless' tegelijk kunnen botsen (zie Register-LogonTask).
-  Start-ScheduledTask -TaskName $taskBrug; Start-Sleep -Milliseconds 1500
-  Start-ScheduledTask -TaskName $taskBar;  Start-Sleep -Milliseconds 1500
+  Start-ScheduledTask -TaskName $taskBar
   Start-ScheduledTask -TaskName $taskInj
+  Start-ScheduledTask -TaskName $taskBrug
 }
 
 Write-Host ""
@@ -104,6 +137,10 @@ Write-Host "- Snelbalk: start bij inloggen (nu zichtbaar bovenin)."
 Write-Host "- Dossier-iconen + ICPC + Woonverband: injector draait bij inloggen."
 Write-Host "- Tandem-brug (localhost:8765): draait bij inloggen; samen met de Tandem Infused-"
 Write-Host "  browserextensie verschijnen de Tandem-knoppen in de snelbalk zodra Tandem open staat."
+if ($termGezet) {
+  Write-Host "- Standaard-terminal op 'Windows Console Host' gezet, zodat de scripts verborgen"
+  Write-Host "  draaien (geen cmd/powershell-schermpjes). Verwijderen zet dit weer terug."
+}
 if ($envChanged) {
   Write-Host ""
   Write-Host ">> BELANGRIJK: sluit Mira nu VOLLEDIG af en start opnieuw via de snelkoppeling. <<"
