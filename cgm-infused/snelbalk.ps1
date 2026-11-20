@@ -268,59 +268,92 @@ $script:UitBrush = @(
   (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#C0392B')))
 )
 function Pretty-Id($id) { if (-not $id) { return '' }; return ($id.Substring(0,1).ToUpper() + $id.Substring(1)) }
-function Wk-Get($path) {
-  try {
-    $req = [System.Net.HttpWebRequest]::Create($script:WkBase + $path)
-    $req.Proxy = $null; $req.Timeout = 5000; $req.Method = 'GET'; $req.UserAgent = 'CGMInfused-Snelbalk'
-    $resp = $req.GetResponse()
-    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
-    $txt = $sr.ReadToEnd(); $sr.Close(); $resp.Close(); return $txt
-  } catch { Log ("wk-get $path fout: " + $_.Exception.Message); return $null }
+# De wachtkamer-calls lopen ASYNCHROON op een achtergrond-runspace (anders bevriest de hele
+# snelbalk ~10s tijdens een trage/mislukte call) en via de SYSTEEM-PROXY (zoals de browser;
+# een praktijknetwerk gaat vaak via een proxy, dus 'Proxy=$null' liet de calls vastlopen).
+# Het resultaat komt op de UI-thread terug via een korte DispatcherTimer die de voltooiing pollt.
+function Wk-GetAsync([string]$path, [scriptblock]$done) {
+  $url = $script:WkBase + $path
+  $ps = [PowerShell]::Create()
+  [void]$ps.AddScript({
+    param($u)
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+      $req = [System.Net.HttpWebRequest]::Create($u); $req.Timeout = 8000; $req.UserAgent = 'CGMInfused-Snelbalk'
+      $req.Proxy = [System.Net.WebRequest]::GetSystemWebProxy(); $req.Proxy.Credentials = [System.Net.CredentialCache]::DefaultCredentials
+      $resp = $req.GetResponse(); $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
+      $x = $sr.ReadToEnd(); $sr.Close(); $resp.Close(); return $x
+    } catch { return ('ERR:' + $_.Exception.Message) }
+  }).AddArgument($url) | Out-Null
+  $async = $ps.BeginInvoke()
+  $timer = New-Object System.Windows.Threading.DispatcherTimer
+  $timer.Interval = [TimeSpan]::FromMilliseconds(120)
+  $timer.Add_Tick({
+    if (-not $async.IsCompleted) { return }
+    $timer.Stop()
+    $txt = $null; try { $r = $ps.EndInvoke($async); if ($r -and $r.Count -ge 1) { $txt = [string]$r[$r.Count - 1] } } catch {}
+    try { $ps.Dispose() } catch {}
+    try { & $done $txt } catch { Log ('wk async-done fout: ' + $_.Exception.Message) }
+  }.GetNewClosure())
+  $timer.Start()
 }
-function Wk-PostUitloop($id, $waarde) {
-  try {
-    $body = '{"id":"' + $id + '","waarde":' + [int]$waarde + '}'
-    $req = [System.Net.HttpWebRequest]::Create($script:WkBase + '/api/uitloop')
-    $req.Proxy = $null; $req.Timeout = 6000; $req.Method = 'POST'; $req.ContentType = 'application/json'; $req.UserAgent = 'CGMInfused-Snelbalk'
-    $bytes = [Text.Encoding]::UTF8.GetBytes($body); $req.ContentLength = $bytes.Length
-    $s = $req.GetRequestStream(); $s.Write($bytes, 0, $bytes.Length); $s.Close()
-    $resp = $req.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close()
-    Log ("uitloop gezet: $id = $waarde (http $code)"); return @{ ok = $true; code = $code }
-  } catch [System.Net.WebException] {
-    $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
-    Log ("uitloop POST fout ($id=$waarde): http $code " + $_.Exception.Message); return @{ ok = $false; code = $code }
-  } catch { Log ("uitloop POST fout: " + $_.Exception.Message); return @{ ok = $false; code = 0 } }
+function Wk-PostAsync([string]$path, [string]$body, [scriptblock]$done) {
+  $url = $script:WkBase + $path
+  $ps = [PowerShell]::Create()
+  [void]$ps.AddScript({
+    param($u, $b)
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+      $req = [System.Net.HttpWebRequest]::Create($u); $req.Method = 'POST'; $req.ContentType = 'application/json'; $req.Timeout = 8000; $req.UserAgent = 'CGMInfused-Snelbalk'
+      $req.Proxy = [System.Net.WebRequest]::GetSystemWebProxy(); $req.Proxy.Credentials = [System.Net.CredentialCache]::DefaultCredentials
+      $by = [Text.Encoding]::UTF8.GetBytes($b); $req.ContentLength = $by.Length
+      $s = $req.GetRequestStream(); $s.Write($by, 0, $by.Length); $s.Close()
+      $resp = $req.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close(); return ('OK:' + $code)
+    } catch [System.Net.WebException] { $c = 0; try { $c = [int]$_.Exception.Response.StatusCode } catch {}; return ('ERR:' + $c) }
+    catch { return 'ERR:0' }
+  }).AddArgument($url).AddArgument($body) | Out-Null
+  $async = $ps.BeginInvoke()
+  $timer = New-Object System.Windows.Threading.DispatcherTimer
+  $timer.Interval = [TimeSpan]::FromMilliseconds(120)
+  $timer.Add_Tick({
+    if (-not $async.IsCompleted) { return }
+    $timer.Stop()
+    $txt = $null; try { $r = $ps.EndInvoke($async); if ($r -and $r.Count -ge 1) { $txt = [string]$r[$r.Count - 1] } } catch {}
+    try { $ps.Dispose() } catch {}
+    try { & $done $txt } catch { Log ('wk async-post-done fout: ' + $_.Exception.Message) }
+  }.GetNewClosure())
+  $timer.Start()
 }
 function Load-UitPersoon {
   try { if (Test-Path $script:UitFile) { $v = (Get-Content $script:UitFile -First 1).Trim(); if ($v) { $script:UitPersoon = $v } } } catch {}
   $script:UitPersoonLabel = Pretty-Id $script:UitPersoon
 }
 function Save-UitPersoon { try { Set-Content -Path $script:UitFile -Value $script:UitPersoon -Encoding ASCII } catch {} }
-function Load-UitMensen {
-  if ($script:UitMensen) { return }
-  $lijst = New-Object System.Collections.ArrayList
-  $c = Wk-Get '/api/content'
-  if ($c) { try { foreach ($p in @(($c | ConvertFrom-Json).team)) { if ($p.uitloopbalk) { [void]$lijst.Add(@{ id = [string]$p.id; label = (Pretty-Id ([string]$p.id)) }) } } } catch {} }
-  $r = Wk-Get '/api/rooster'
-  if ($r) { try {
-      $today = (Get-Date).ToString('yyyy-MM-dd'); $dag = ($r | ConvertFrom-Json).dagen.$today
-      if ($dag -and $dag.waarnemers) { $i = 0; foreach ($w in @($dag.waarnemers)) {
-        $wid = if ($i -eq 0) { 'waarnemer' } else { 'waarnemer' + ($i + 1) }
-        $lab = if ($w.naam) { [string]$w.naam } else { 'Waarnemer' }
-        [void]$lijst.Add(@{ id = $wid; label = $lab }); $i++ } }
-    } catch {} }
-  if ($lijst.Count -eq 0) { [void]$lijst.Add(@{ id = 'duineveld'; label = 'Duineveld' }) }
-  $script:UitMensen = $lijst
+# Namenlijst asynchroon laden uit de publieke /api/content (team met uitloopbalk). Alleen cachen
+# als het echt lukte, zodat een mislukte poging later opnieuw geprobeerd wordt. Daarna $done().
+function Load-UitMensenAsync([scriptblock]$done) {
+  Wk-GetAsync '/api/content' {
+    param($c)
+    if ($c -and $c -notlike 'ERR:*') {
+      $lijst = New-Object System.Collections.ArrayList
+      try { foreach ($p in @(($c | ConvertFrom-Json).team)) { if ($p.uitloopbalk) { [void]$lijst.Add(@{ id = [string]$p.id; label = (Pretty-Id ([string]$p.id)) }) } } } catch {}
+      if ($lijst.Count -gt 0) { $script:UitMensen = $lijst }
+    }
+    & $done
+  }.GetNewClosure()
 }
 function Set-UitActive($w) {
   $script:UitW = [int]$w
   for ($i = 0; $i -lt 4; $i++) { $b = $win.FindName('bU' + $i); if ($b) { $b.Background = $(if ($i -eq $script:UitW) { $script:UitBrush[$script:UitW] } else { $script:brNorm }) } }
   $k = $win.FindName('uitKlok'); if ($k) { $k.Foreground = $script:UitBrush[$script:UitW] }
 }
-function Refresh-UitState {
-  $u = Wk-Get '/api/uitloop'; $w = 0
-  if ($u) { try { $v = ($u | ConvertFrom-Json).waarden.$($script:UitPersoon); if ($v -ne $null -and $v -ge 0 -and $v -lt 4) { $w = [int]$v } } catch {} }
-  Set-UitActive $w
+# Huidige stand van de gekozen persoon asynchroon ophalen en de knoppen/klok bijwerken.
+function RefreshUitAsync {
+  Wk-GetAsync '/api/uitloop' {
+    param($u); $w = 0
+    if ($u -and $u -notlike 'ERR:*') { try { $v = ($u | ConvertFrom-Json).waarden.$($script:UitPersoon); if ($v -ne $null -and $v -ge 0 -and $v -lt 4) { $w = [int]$v } } catch {} }
+    Set-UitActive $w
+  }
 }
 function Update-WieLabel { $b = $win.FindName('bWie'); if ($b) { $b.Content = $script:UitPersoonLabel } }
 
@@ -452,29 +485,36 @@ $win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'paus
 $win.FindName('bSum').Add_Click({ Bridge-PostCmd 'summarize' })
 $win.FindName('bOver').Add_Click({ Tandem-Overnemen })
 
-# ---------- Uitloop-knoppen ----------
+# ---------- Uitloop-knoppen (niet-blokkerend) ----------
 Load-UitPersoon
+# Zet de juiste persoon + ververs de stand; roept zichzelf aan zodra de namenlijst er is.
+$script:UitKiesEnVervers = {
+  if ($script:UitMensen -and $script:UitMensen.Count -gt 0) {
+    $m = $script:UitMensen | Where-Object { $_.id -eq $script:UitPersoon } | Select-Object -First 1
+    if (-not $m) { $m = $script:UitMensen[0]; $script:UitPersoon = $m.id }
+    $script:UitPersoonLabel = $m.label
+  }
+  Update-WieLabel
+  RefreshUitAsync
+}
 $win.FindName('bUitloop').Add_Click({
   $p = $win.FindName('uitloopControls')
   if ($p.Visibility -eq [System.Windows.Visibility]::Visible) { $p.Visibility = [System.Windows.Visibility]::Collapsed; return }
-  Load-UitMensen
-  $m = $script:UitMensen | Where-Object { $_.id -eq $script:UitPersoon } | Select-Object -First 1
-  if (-not $m) { $m = $script:UitMensen[0]; $script:UitPersoon = $m.id }
-  $script:UitPersoonLabel = $m.label
-  Update-WieLabel; Refresh-UitState
-  $p.Visibility = [System.Windows.Visibility]::Visible
+  $p.Visibility = [System.Windows.Visibility]::Visible    # meteen open, niets blokkeert
+  if ($script:UitMensen) { & $script:UitKiesEnVervers } else { Load-UitMensenAsync $script:UitKiesEnVervers }
 })
 $win.FindName('bWie').Add_Click({
   if (-not $script:UitMensen -or $script:UitMensen.Count -eq 0) { return }
   $idx = 0; for ($i = 0; $i -lt $script:UitMensen.Count; $i++) { if ($script:UitMensen[$i].id -eq $script:UitPersoon) { $idx = $i; break } }
   $m = $script:UitMensen[(($idx + 1) % $script:UitMensen.Count)]
   $script:UitPersoon = $m.id; $script:UitPersoonLabel = $m.label
-  Save-UitPersoon; Update-WieLabel; Refresh-UitState
+  Save-UitPersoon; Update-WieLabel; RefreshUitAsync
 })
-$win.FindName('bU0').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 0; if ($r.ok) { Set-UitActive 0 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
-$win.FindName('bU1').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 1; if ($r.ok) { Set-UitActive 1 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
-$win.FindName('bU2').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 2; if ($r.ok) { Set-UitActive 2 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
-$win.FindName('bU3').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 3; if ($r.ok) { Set-UitActive 3 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
+# Zetten: meteen visueel bevestigen (optimistisch), dan asynchroon POST'en; faalt het, dan loggen.
+$win.FindName('bU0').Add_Click({ Set-UitActive 0; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":0}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
+$win.FindName('bU1').Add_Click({ Set-UitActive 1; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":1}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
+$win.FindName('bU2').Add_Click({ Set-UitActive 2; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":2}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
+$win.FindName('bU3').Add_Click({ Set-UitActive 3; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":3}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
 
 # actieve-CGM blijven volgen
 $timer = New-Object System.Windows.Threading.DispatcherTimer
