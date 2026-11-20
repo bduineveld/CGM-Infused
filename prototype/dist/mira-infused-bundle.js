@@ -1940,44 +1940,77 @@ window.MiraICPC={list:ICPC,
   }
 
   function closeModal() { var m = document.getElementById("mira-tandem-modal"); if (m) m.remove(); }
+
+  // Alles in een Shadow DOM zodat CGM's eigen CSS de modal niet beinvloedt
+  // (anders werden labels hoofdletters/rechts uitgelijnd, zweefde het vinkje en werd de
+  // Annuleren-knop wit). Per onderdeel: naam links, aanvink-toggle rechts; hele kop klikbaar.
+  var MODAL_CSS =
+    ":host{position:fixed !important;inset:0 !important;z-index:2147483647 !important}" +
+    "*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,sans-serif}" +
+    ".overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}" +
+    ".box{background:#fff;max-width:640px;width:92vw;max-height:86vh;overflow:auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.4)}" +
+    ".head{background:#123a5e;color:#eaf2fb;padding:11px 16px;border-radius:10px 10px 0 0;font-weight:600;font-size:14px}" +
+    ".body{padding:12px 16px}" +
+    ".intro{color:#5a6b7b;font-size:12px;margin:0 2px 12px}" +
+    ".field{margin-bottom:12px}" +
+    ".fhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;cursor:pointer;user-select:none}" +
+    ".fhead .name{font-weight:600;color:#123a5e;font-size:13px}" +
+    ".fhead .tog{display:inline-flex;align-items:center;gap:6px;color:#5a6b7b;font-size:12px}" +
+    ".fhead input{width:17px;height:17px;margin:0;cursor:pointer;accent-color:#1c5285}" +
+    "textarea{display:block;width:100%;min-height:54px;border:1px solid #cdd8e3;border-radius:6px;padding:7px 9px;font:13px/1.45 system-ui,sans-serif;color:#1b2733;resize:vertical}" +
+    "textarea:focus{outline:none;border-color:#1c5285;box-shadow:0 0 0 2px rgba(28,82,133,.18)}" +
+    ".field.uit textarea{background:#f4f6f9;color:#8a97a5}" +
+    ".foot{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}" +
+    ".btn{padding:8px 16px;border-radius:6px;cursor:pointer;font:13px system-ui,sans-serif;font-weight:600}" +
+    ".cancel{background:#eef2f6;border:1.5px solid #9bb0c6;color:#2c4868}" +
+    ".cancel:hover{background:#e0e7ef}" +
+    ".ok{background:#1c5285;border:1.5px solid #1c5285;color:#fff}" +
+    ".ok:hover{background:#17446e}";
+
   function showReviewModal(soep) {
     closeModal();
+    var order = ["S", "O", "E", "P"];
     var ov = document.createElement("div");
     ov.id = "mira-tandem-modal";
-    ov.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font:13px/1.45 system-ui,sans-serif";
-    var box = document.createElement("div");
-    box.style.cssText = "background:#fff;max-width:640px;width:92%;max-height:86vh;overflow:auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.4)";
-    var head = document.createElement("div");
-    head.textContent = "Overnemen uit Tandem";
-    head.style.cssText = "background:#123a5e;color:#eaf2fb;padding:10px 14px;border-radius:10px 10px 0 0;font-weight:600";
-    box.appendChild(head);
-    var body = document.createElement("div"); body.style.cssText = "padding:12px 14px";
-    var inc = {};
-    ["S", "O", "E", "P"].forEach(function (k) {
-      var wrap = document.createElement("div"); wrap.style.cssText = "margin-bottom:10px";
-      var lab = document.createElement("label"); lab.style.cssText = "display:flex;align-items:center;gap:8px;font-weight:600;color:#123a5e;margin-bottom:3px";
-      var cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!(soep[k] || "").trim(); inc[k] = cb;
-      lab.appendChild(cb); lab.appendChild(document.createTextNode(LABELS[k]));
-      var ta = document.createElement("textarea"); ta.value = soep[k] || ""; ta.setAttribute("data-k", k);
-      ta.style.cssText = "width:100%;min-height:52px;box-sizing:border-box;border:1px solid #cdd8e3;border-radius:6px;padding:6px;font:inherit";
-      wrap.appendChild(lab); wrap.appendChild(ta); body.appendChild(wrap);
+    var sh = ov.attachShadow ? ov.attachShadow({ mode: "open" }) : null;
+    var root = sh || ov;   // fallback zonder Shadow DOM (zou normaal niet voorkomen)
+    var fields = order.map(function (k) {
+      return '<div class="field" data-field="' + k + '">' +
+        '<label class="fhead"><span class="name">' + LABELS[k] + '</span>' +
+        '<span class="tog"><span>overnemen</span><input type="checkbox" data-k="' + k + '"></span></label>' +
+        '<textarea data-k="' + k + '"></textarea></div>';
+    }).join("");
+    root.innerHTML = (sh ? "<style>" + MODAL_CSS + "</style>" : "") +
+      '<div class="overlay"><div class="box">' +
+      '<div class="head">Overnemen uit Tandem</div>' +
+      '<div class="body"><p class="intro">Vink aan welke onderdelen je overneemt; de tekst kun je nog aanpassen.</p>' +
+      fields +
+      '<div class="foot"><button type="button" class="btn cancel">Annuleren</button>' +
+      '<button type="button" class="btn ok">Invullen</button></div></div></div></div>';
+    // waarden + vinkjes invullen en de "uit"-stijl volgen
+    order.forEach(function (k) {
+      var ta = root.querySelector('textarea[data-k="' + k + '"]');
+      if (ta) ta.value = soep[k] || "";
+      var cb = root.querySelector('input[data-k="' + k + '"]');
+      var fld = root.querySelector('.field[data-field="' + k + '"]');
+      if (cb) {
+        cb.checked = !!(soep[k] || "").trim();
+        var sync = function () { if (fld) fld.classList.toggle("uit", !cb.checked); };
+        sync(); cb.addEventListener("change", sync);
+      }
     });
-    var foot = document.createElement("div"); foot.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:6px";
-    var cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Annuleren";
-    cancel.style.cssText = "padding:7px 12px;border:1px solid #cdd8e3;background:#f3f6f9;border-radius:6px;cursor:pointer";
-    cancel.onclick = closeModal;
-    var ok = document.createElement("button"); ok.type = "button"; ok.textContent = "Invullen";
-    ok.style.cssText = "padding:7px 12px;border:0;background:#1c5285;color:#fff;border-radius:6px;cursor:pointer;font-weight:600";
-    ok.onclick = function () {
+    var overlay = root.querySelector(".overlay");
+    if (overlay) overlay.addEventListener("click", function (e) { if (e.target === overlay) closeModal(); });
+    root.querySelector(".cancel").onclick = closeModal;
+    root.querySelector(".ok").onclick = function () {
       var edited = {}, included = {};
-      box.querySelectorAll("textarea[data-k]").forEach(function (t) { edited[t.getAttribute("data-k")] = t.value; });
-      ["S", "O", "E", "P"].forEach(function (k) { included[k] = inc[k].checked; });
+      order.forEach(function (k) {
+        var ta = root.querySelector('textarea[data-k="' + k + '"]'); edited[k] = ta ? ta.value : "";
+        var cb = root.querySelector('input[data-k="' + k + '"]'); included[k] = cb ? cb.checked : false;
+      });
       fillSoep(edited, included);
       closeModal();
     };
-    foot.appendChild(cancel); foot.appendChild(ok); body.appendChild(foot);
-    box.appendChild(body); ov.appendChild(box);
-    ov.addEventListener("click", function (e) { if (e.target === ov) closeModal(); });
     document.body.appendChild(ov);
   }
 
