@@ -250,6 +250,80 @@ function Tandem-Overnemen {
   Log ("overnemen -> " + $r)
 }
 
+# ---------- Wachtkamer / uitloop (wachtkamer.dokterbart.nl) ----------
+# Zet je eigen uitloop op het wachtkamerscherm. Werkt zonder inloggen vanaf het praktijk-IP
+# (anders 401/403). API: POST /api/uitloop {"id":..,"waarde":0..3}; waarde = index in
+# ['op tijd','10-20 min','20-30 min','30+ min']. Namen uit publieke GET /api/content (team met uitloopbalk).
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+$script:WkBase = 'https://wachtkamer.dokterbart.nl'
+$script:UitPersoon = 'duineveld'
+$script:UitPersoonLabel = 'Duineveld'
+$script:UitMensen = $null           # lijst @{id;label}, lui geladen bij eerste opening
+$script:UitW = 0                    # huidige stand (0..3) voor de gekozen persoon
+$script:UitFile = Join-Path $script:BaseDir 'uitloop.txt'
+$script:UitBrush = @(
+  (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E7D4F'))),
+  (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#C9A227'))),
+  (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#D2691E'))),
+  (New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#C0392B')))
+)
+function Pretty-Id($id) { if (-not $id) { return '' }; return ($id.Substring(0,1).ToUpper() + $id.Substring(1)) }
+function Wk-Get($path) {
+  try {
+    $req = [System.Net.HttpWebRequest]::Create($script:WkBase + $path)
+    $req.Proxy = $null; $req.Timeout = 5000; $req.Method = 'GET'; $req.UserAgent = 'CGMInfused-Snelbalk'
+    $resp = $req.GetResponse()
+    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8)
+    $txt = $sr.ReadToEnd(); $sr.Close(); $resp.Close(); return $txt
+  } catch { Log ("wk-get $path fout: " + $_.Exception.Message); return $null }
+}
+function Wk-PostUitloop($id, $waarde) {
+  try {
+    $body = '{"id":"' + $id + '","waarde":' + [int]$waarde + '}'
+    $req = [System.Net.HttpWebRequest]::Create($script:WkBase + '/api/uitloop')
+    $req.Proxy = $null; $req.Timeout = 6000; $req.Method = 'POST'; $req.ContentType = 'application/json'; $req.UserAgent = 'CGMInfused-Snelbalk'
+    $bytes = [Text.Encoding]::UTF8.GetBytes($body); $req.ContentLength = $bytes.Length
+    $s = $req.GetRequestStream(); $s.Write($bytes, 0, $bytes.Length); $s.Close()
+    $resp = $req.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close()
+    Log ("uitloop gezet: $id = $waarde (http $code)"); return @{ ok = $true; code = $code }
+  } catch [System.Net.WebException] {
+    $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+    Log ("uitloop POST fout ($id=$waarde): http $code " + $_.Exception.Message); return @{ ok = $false; code = $code }
+  } catch { Log ("uitloop POST fout: " + $_.Exception.Message); return @{ ok = $false; code = 0 } }
+}
+function Load-UitPersoon {
+  try { if (Test-Path $script:UitFile) { $v = (Get-Content $script:UitFile -First 1).Trim(); if ($v) { $script:UitPersoon = $v } } } catch {}
+  $script:UitPersoonLabel = Pretty-Id $script:UitPersoon
+}
+function Save-UitPersoon { try { Set-Content -Path $script:UitFile -Value $script:UitPersoon -Encoding ASCII } catch {} }
+function Load-UitMensen {
+  if ($script:UitMensen) { return }
+  $lijst = New-Object System.Collections.ArrayList
+  $c = Wk-Get '/api/content'
+  if ($c) { try { foreach ($p in @(($c | ConvertFrom-Json).team)) { if ($p.uitloopbalk) { [void]$lijst.Add(@{ id = [string]$p.id; label = (Pretty-Id ([string]$p.id)) }) } } } catch {} }
+  $r = Wk-Get '/api/rooster'
+  if ($r) { try {
+      $today = (Get-Date).ToString('yyyy-MM-dd'); $dag = ($r | ConvertFrom-Json).dagen.$today
+      if ($dag -and $dag.waarnemers) { $i = 0; foreach ($w in @($dag.waarnemers)) {
+        $wid = if ($i -eq 0) { 'waarnemer' } else { 'waarnemer' + ($i + 1) }
+        $lab = if ($w.naam) { [string]$w.naam } else { 'Waarnemer' }
+        [void]$lijst.Add(@{ id = $wid; label = $lab }); $i++ } }
+    } catch {} }
+  if ($lijst.Count -eq 0) { [void]$lijst.Add(@{ id = 'duineveld'; label = 'Duineveld' }) }
+  $script:UitMensen = $lijst
+}
+function Set-UitActive($w) {
+  $script:UitW = [int]$w
+  for ($i = 0; $i -lt 4; $i++) { $b = $win.FindName('bU' + $i); if ($b) { $b.Background = $(if ($i -eq $script:UitW) { $script:UitBrush[$script:UitW] } else { $script:brNorm }) } }
+  $k = $win.FindName('uitKlok'); if ($k) { $k.Foreground = $script:UitBrush[$script:UitW] }
+}
+function Refresh-UitState {
+  $u = Wk-Get '/api/uitloop'; $w = 0
+  if ($u) { try { $v = ($u | ConvertFrom-Json).waarden.$($script:UitPersoon); if ($v -ne $null -and $v -ge 0 -and $v -lt 4) { $w = [int]$v } } catch {} }
+  Set-UitActive $w
+}
+function Update-WieLabel { $b = $win.FindName('bWie'); if ($b) { $b.Content = $script:UitPersoonLabel } }
+
 # ---------- UI ----------
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -326,9 +400,21 @@ function Tandem-Overnemen {
         </Viewbox>
       </Button>
       <StackPanel x:Name="tandemControls" Orientation="Horizontal" Visibility="Collapsed">
-        <Button x:Name="bRec"><TextBlock x:Name="recText" Text="&#x25CF; Opnemen" VerticalAlignment="Center"/></Button>
-        <Button x:Name="bSum" Content="Samenvatten"/>
-        <Button x:Name="bOver" Content="Overnemen"/>
+        <Button x:Name="bRec" ToolTip="Opnemen / pauze" Padding="8,5"><TextBlock x:Name="recText" FontFamily="Segoe UI Symbol" Text="&#x25CF;" FontSize="14" VerticalAlignment="Center"/></Button>
+        <Button x:Name="bSum" ToolTip="Samenvatten" Padding="8,5"><TextBlock FontFamily="Segoe UI Symbol" Text="&#x2630;" FontSize="14" VerticalAlignment="Center"/></Button>
+        <Button x:Name="bOver" ToolTip="Overnemen in dossier" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE896;" FontSize="14" VerticalAlignment="Center"/></Button>
+      </StackPanel>
+      <!-- Uitloop (wachtkamer): klokje toont de stand; klik klapt de keuzes uit -->
+      <Border Width="1" Background="#2E4A6B" Margin="8,2,4,2"/>
+      <Button x:Name="bUitloop" ToolTip="Uitloop melden" Padding="8,5">
+        <TextBlock x:Name="uitKlok" FontFamily="Segoe UI Symbol" Text="&#x23F1;" FontSize="15" VerticalAlignment="Center"/>
+      </Button>
+      <StackPanel x:Name="uitloopControls" Orientation="Horizontal" Visibility="Collapsed">
+        <Button x:Name="bWie" ToolTip="Wie ben ik? (klik om te wisselen)" Content="&#x2026;" FontWeight="Bold"/>
+        <Button x:Name="bU0" Content="op tijd"/>
+        <Button x:Name="bU1" Content="10-20"/>
+        <Button x:Name="bU2" Content="20-30"/>
+        <Button x:Name="bU3" Content="30+"/>
       </StackPanel>
       <Button x:Name="bClose"   Content="X" Background="#7A2E3A" Margin="8,0,0,0" Padding="8,5"/>
     </StackPanel>
@@ -366,6 +452,30 @@ $win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'paus
 $win.FindName('bSum').Add_Click({ Bridge-PostCmd 'summarize' })
 $win.FindName('bOver').Add_Click({ Tandem-Overnemen })
 
+# ---------- Uitloop-knoppen ----------
+Load-UitPersoon
+$win.FindName('bUitloop').Add_Click({
+  $p = $win.FindName('uitloopControls')
+  if ($p.Visibility -eq [System.Windows.Visibility]::Visible) { $p.Visibility = [System.Windows.Visibility]::Collapsed; return }
+  Load-UitMensen
+  $m = $script:UitMensen | Where-Object { $_.id -eq $script:UitPersoon } | Select-Object -First 1
+  if (-not $m) { $m = $script:UitMensen[0]; $script:UitPersoon = $m.id }
+  $script:UitPersoonLabel = $m.label
+  Update-WieLabel; Refresh-UitState
+  $p.Visibility = [System.Windows.Visibility]::Visible
+})
+$win.FindName('bWie').Add_Click({
+  if (-not $script:UitMensen -or $script:UitMensen.Count -eq 0) { return }
+  $idx = 0; for ($i = 0; $i -lt $script:UitMensen.Count; $i++) { if ($script:UitMensen[$i].id -eq $script:UitPersoon) { $idx = $i; break } }
+  $m = $script:UitMensen[(($idx + 1) % $script:UitMensen.Count)]
+  $script:UitPersoon = $m.id; $script:UitPersoonLabel = $m.label
+  Save-UitPersoon; Update-WieLabel; Refresh-UitState
+})
+$win.FindName('bU0').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 0; if ($r.ok) { Set-UitActive 0 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
+$win.FindName('bU1').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 1; if ($r.ok) { Set-UitActive 1 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
+$win.FindName('bU2').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 2; if ($r.ok) { Set-UitActive 2 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
+$win.FindName('bU3').Add_Click({ $r = Wk-PostUitloop $script:UitPersoon 3; if ($r.ok) { Set-UitActive 3 } else { Log 'uitloop niet gezet (praktijk-IP / inloggen nodig?)' } })
+
 # actieve-CGM blijven volgen
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(400)
@@ -396,8 +506,8 @@ $timer.Add_Tick({
       $cv = if ($open) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
       if ($ctrls.Visibility -ne $cv) { $ctrls.Visibility = $cv; Log ("tandem controls -> " + $(if ($open) { 'zichtbaar' } else { 'verborgen' })) }
       $rt = $win.FindName('recText'); $rb = $win.FindName('bRec')
-      if ($rec) { $rt.Text = ([char]0x275A + [string][char]0x275A + ' Pauze'); $rb.Background = $script:brRec }
-      else { $rt.Text = ([string][char]0x25CF + ' Opnemen'); $rb.Background = $script:brNorm }
+      if ($rec) { $rt.Text = ([char]0x275A + [string][char]0x275A); $rb.Background = $script:brRec }
+      else { $rt.Text = ([string][char]0x25CF); $rb.Background = $script:brNorm }
 
       # Staat het dossier-web open? Dan doen de CGM-navigatieknoppen toch niets -> verbergen.
       $dossier = Test-DossierOpen
