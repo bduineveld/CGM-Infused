@@ -2,7 +2,13 @@
   "manifest_version": 3,
   "name": "Tandem Infused",
   "version": "0.5.0",
-  "description": "Leest het SOEP-verslag uit Tandem (app.tandemhealth.ai), meldt status aan de lokale CGM Infused-brug (via een achtergrond-service-worker, ook als het tabblad achter CGM zit) en bedient opnemen/pauze/samenvatten op commando vanuit de snelbalk.",
+  "description": "Leest het SOEP-verslag uit Tandem en bedient opnemen, pauze en samenvatten vanuit je externe HIS.",
+  "icons": {
+    "16": "tandem-16.png",
+    "32": "tandem-32.png",
+    "48": "tandem-48.png",
+    "128": "tandem-128.png"
+  },
   "permissions": ["alarms"],
   "host_permissions": ["http://127.0.0.1:8765/*"],
   "background": { "service_worker": "sw.js" },
