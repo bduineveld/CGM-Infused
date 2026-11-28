@@ -115,6 +115,9 @@ Copy-Item (Join-Path $PSScriptRoot 'snelbalk.ps1') $snelbalkPs1 -Force
 Copy-Item (Join-Path $PSScriptRoot 'mira-infused-injector.ps1') $injectorPs1 -Force
 Copy-Item (Join-Path $PSScriptRoot 'cgm-bridge.ps1') $bridgePs1 -Force
 Copy-Item (Join-Path $PSScriptRoot 'mira-infused-bundle.js') $bundlePath -Force
+# zd-launch.ps1: door de brug gestart (/portal) om 'Open ZorgDomein' e.d. in het Portalen-scherm te klikken
+$zdLaunchPs1 = Join-Path $dst 'zd-launch.ps1'
+if (Test-Path (Join-Path $PSScriptRoot 'zd-launch.ps1')) { Copy-Item (Join-Path $PSScriptRoot 'zd-launch.ps1') $zdLaunchPs1 -Force }
 
 # --- env-var (debug-poort) zetten ---
 $cur = [Environment]::GetEnvironmentVariable($varName, 'User')

@@ -30,6 +30,9 @@ $script:phase      = ''
 $script:stateTs    = [DateTime]::MinValue
 # commando-wachtrij (snelbalk -> extensie)
 $script:cmds = New-Object System.Collections.ArrayList
+# ZorgDomein-relais (Mira <-> Zorgdomein Infused-extensie): linklijst + pending form
+$script:zdLinks = '[]'   # door de extensie gepushte keuzelijst (JSON-array)
+$script:zdOpen  = ''     # door Mira gezette pending-form (eenmalig door de extensie opgehaald)
 
 function Write-Body($res, $text) {
   $bytes = [Text.Encoding]::UTF8.GetBytes([string]$text)
@@ -51,6 +54,7 @@ while ($true) {
     $res.Headers.Add('Access-Control-Allow-Origin', '*')
     $res.Headers.Add('Access-Control-Allow-Methods', 'GET,POST,OPTIONS')
     $res.Headers.Add('Access-Control-Allow-Headers', 'Content-Type')
+    $res.Headers.Add('Access-Control-Allow-Private-Network', 'true')   # https-site -> http-localhost (ZD Infused)
     $path = $req.Url.AbsolutePath
     if ($req.HttpMethod -eq 'OPTIONS') { $res.StatusCode = 204 }
 
@@ -95,6 +99,49 @@ while ($true) {
       $next = ''
       if ($script:cmds.Count -gt 0) { $next = [string]$script:cmds[0]; $script:cmds.RemoveAt(0) }
       Write-Body $res ('{"cmd":"' + ($next -replace '"','') + '"}')
+    }
+
+    # Keuzelijst met ZorgDomein-formulieren. De extensie POST't 'm, Mira GET't 'm voor de flyout.
+    elseif ($path -eq '/zd-links' -and $req.HttpMethod -eq 'POST') {
+      $script:zdLinks = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      BLog "zd-links gezet"
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/zd-links' -and $req.HttpMethod -eq 'GET') { Write-Body $res $script:zdLinks }
+
+    # Gekozen formulier. Mira POST't {"form":".."}; de extensie GET't het eenmalig op (en wist).
+    elseif ($path -eq '/zd-open' -and $req.HttpMethod -eq 'POST') {
+      $body = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      $form = ''
+      try { $form = [string]($body | ConvertFrom-Json).form } catch {}
+      $script:zdOpen = $form
+      BLog "zd-open gezet: $form"
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/zd-open' -and $req.HttpMethod -eq 'GET') {
+      $f = $script:zdOpen; $script:zdOpen = ''
+      Write-Body $res ('{"form":"' + ($f -replace '"','') + '"}')
+    }
+
+    elseif ($path -eq '/portal' -and $req.HttpMethod -eq 'GET') {
+      # Opent (via zd-launch.ps1, in deze interactieve sessie) een portaalknop in het
+      # Portalen-scherm. Het Angular-script opent Portalen natively (NavigateTo); hier
+      # klikken we 'Open ZorgDomein' e.d. zodra dat scherm er is. cmd wordt gewhitelist.
+      $cmd = ''
+      try { $cmd = [string]$req.QueryString['cmd'] } catch {}
+      if ($cmd -notmatch '^cmd[A-Za-z]{2,40}$') { $cmd = 'cmdZorgDomein' }
+      $zd = Join-Path $PSScriptRoot 'zd-launch.ps1'
+      if (Test-Path -LiteralPath $zd) {
+        try {
+          Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden `
+            -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$zd,$cmd) | Out-Null
+          BLog "portal gestart: $cmd"
+          Write-Body $res '{"ok":true}'
+        } catch { BLog ("portal FOUT: " + $_.Exception.Message); Write-Body $res '{"ok":false,"err":"start"}' }
+      } else {
+        BLog "portal: zd-launch.ps1 ontbreekt"
+        Write-Body $res '{"ok":false,"err":"missing"}'
+      }
     }
 
     else { $res.StatusCode = 404 }
