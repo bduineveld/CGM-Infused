@@ -1,42 +1,59 @@
-CGM INFUSED  —  versie 1.4.3
+CGM INFUSED  —  versie 1.4.4
 ============================
 
-Verbeteringen aan CGM/Mira, in een pakket. Twee onderdelen:
+Verbeteringen aan CGM / Mira, in een pakket. ONOFFICIEEL en GEEN product van
+CGM: gebruik op EIGEN RISICO. Er worden geen CGM-programmabestanden gewijzigd
+en geen patientgegevens opgeslagen of verstuurd; alles blijft op deze pc.
+
+CGM Infused bestaat uit 4 onderdelen. Deze installer plaatst de eerste drie
+lokaal; het vierde (de browserextensie) zet je er zelf apart bij.
 
 1) SNELBALK
-   Een klein zwevend balkje bovenin het scherm met snelkoppelingen:
-   Agenda - Postverwerking - Recepten fiatteren - Recepten herhalen - Patient zoeken
-   Het bedient CGM's eigen menu (zoals jij zelf zou doen) en stuurt steeds de CGM
-   aan waar je op dat moment in werkt. De positie wordt onthouden.
-   Balk per ongeluk gesloten? Druk op de Windows-toets, typ "CGM Infused balk" en
-   Enter (snelkoppeling in het Start-menu). Hij komt ook vanzelf terug bij opnieuw
-   inloggen.
+   Een klein zwevend balkje bovenin met snelkoppelingen: Agenda - Post-
+   verwerking - Recepten fiatteren - Recepten herhalen - Patient zoeken, plus
+   de Tandem- en uitloop-knoppen. Het bedient CGM's eigen menu (zoals jij zelf
+   zou doen) en stuurt steeds de CGM aan waar je op dat moment in werkt. De
+   positie wordt onthouden. Balk per ongeluk gesloten? Druk op de Windows-toets,
+   typ "CGM Infused balk" en Enter. Hij komt ook vanzelf terug bij inloggen.
 
 2) DOSSIER-VERBETERINGEN (injector)
-   In het patientdossier: iconen bij allergieen/intoleranties (het icoon van het
-   geneesmiddel zelf), een reageerbuisje bij lab/uitslagen, ICPC-autoaanvulling en
-   het Woonverband-item. Dit werkt via een lokale debug-poort van CGM's WebView2;
-   er worden GEEN CGM-bestanden gewijzigd en geen patientgegevens aangeraakt.
+   In het patientdossier: iconen bij allergieen/intoleranties (het icoon van
+   het geneesmiddel zelf), een reageerbuisje bij lab/uitslagen, ICPC-auto-
+   aanvulling, het Woonverband-item en de ZorgDomein-knop. Dit werkt via een
+   lokale debug-poort van CGM's WebView2 (alleen op deze pc, 127.0.0.1); er
+   worden GEEN CGM-bestanden gewijzigd en geen patientgegevens aangeraakt.
+
+3) LOKALE BRUG (127.0.0.1:8765)
+   Een klein hulpprogramma dat CGM koppelt aan je browserextensies: het geeft
+   het Tandem-gespreksverslag door en opent het juiste ZorgDomein-formulier.
+   Niets verlaat deze pc.
+
+4) BROWSEREXTENSIE
+   "Zorgdomein Infused" (en eventueel "Tandem Infused") in je browser. Die voeg
+   je er apart bij; de installer plaatst die niet zelf.
 
 
 INSTALLEREN
 -----------
 1. Pak deze map/zip uit op de werk-pc (bijv. op het bureaublad).
 2. Dubbelklik op:  Installeer CGM Infused.cmd
-3. De snelbalk verschijnt meteen.
-4. BELANGRIJK voor de dossier-iconen: sluit Mira daarna EEN keer volledig af en
+3. Lees het uitlegvenster en klik op "Installeren op eigen risico".
+4. De snelbalk verschijnt meteen.
+5. BELANGRIJK voor de dossier-iconen: sluit Mira daarna EEN keer volledig af en
    start opnieuw. Pas dan leest Mira de debug-poort en verschijnen de iconen.
    (Dit is eenmalig; daarna werkt alles vanzelf, ook na updates van CGM.)
 
 Geen adminrechten nodig; alles wordt alleen voor jouw gebruiker geinstalleerd
-(in %LOCALAPPDATA%\CGMInfused, plus twee geplande taken die bij inloggen starten).
+(in %LOCALAPPDATA%\CGMInfused, plus drie geplande taken die bij inloggen
+starten). CGM Infused verschijnt bij Windows -> Instellingen -> Apps.
 
 
 VERWIJDEREN
 -----------
-Dubbelklik op:  Verwijder CGM Infused.cmd
-(Verwijdert de taken, de bestanden en de debug-poort-instelling. Herstart Mira
-daarna om de debug-poort weer uit te zetten. CGM blijft ongewijzigd.)
+Via Windows -> Instellingen -> Apps -> zoek "CGM Infused" -> Verwijderen.
+(Of dubbelklik op "Verwijder CGM Infused.cmd".) Dit verwijdert de taken, de
+bestanden en de debug-poort-instelling. Herstart Mira daarna om de debug-poort
+weer uit te zetten. CGM blijft ongewijzigd.
 
 
 LET OP
