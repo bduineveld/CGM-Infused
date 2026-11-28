@@ -1,10 +1,11 @@
 param([switch]$Uninstall,[switch]$NoLaunch,[switch]$Silent)
 # CGM Infused - installer voor alle verbeteringen aan CGM (snelbalk + dossier-injector + brug).
 # Geen adminrechten; installeert per gebruiker. Raakt geen CGM-programmabestanden aan.
-# -Silent : sla het uitleg/eigen-risico-venster over (bv. verwijderen vanuit 'Apps').
+# Interactief: een WinForms-wizard (uitleg/eigen risico -> bezig -> klaar).
+# -Silent : geen wizard (headless installeren, of verwijderen vanuit 'Apps').
 $ErrorActionPreference = 'Stop'
 $appName = 'CGM Infused'
-$appVersion = '1.4.4'
+$appVersion = '1.4.5'
 $dst = Join-Path $env:LOCALAPPDATA 'CGMInfused'
 $snelbalkPs1 = Join-Path $dst 'snelbalk.ps1'
 $injectorPs1 = Join-Path $dst 'mira-infused-injector.ps1'
@@ -85,7 +86,7 @@ function Restore-TerminalDefault {
   } catch {}
 }
 
-# --- uitleg + eigen-risico-venster (huisarts leest dit vóór installatie) ---
+# --- uitleg (huisarts leest dit vóór installatie) ---
 $infoText = @"
 CGM Infused - wat installeer je, en op wiens risico?
 
@@ -124,42 +125,8 @@ Zo wordt het geinstalleerd:
 - CGM Infused komt bij Windows -> Instellingen -> Apps te staan; daar kun je
   het later ook weer verwijderen.
 
-Klik op 'Installeren op eigen risico' om door te gaan, of op 'Annuleren'.
+Vink hieronder aan dat je akkoord gaat en klik op 'Installeren op eigen risico'.
 "@
-
-function Show-RiskDialog {
-  try {
-    Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
-    Add-Type -AssemblyName System.Drawing -ErrorAction Stop
-  } catch { return $true }   # geen GUI beschikbaar -> niet blokkeren
-  $f = New-Object System.Windows.Forms.Form
-  $f.Text = 'CGM Infused installeren'
-  $f.StartPosition = 'CenterScreen'
-  $f.Size = New-Object System.Drawing.Size(660, 580)
-  $f.MinimumSize = New-Object System.Drawing.Size(520, 420)
-  $f.TopMost = $true
-  $tb = New-Object System.Windows.Forms.TextBox
-  $tb.Multiline = $true; $tb.ReadOnly = $true; $tb.WordWrap = $true
-  $tb.ScrollBars = 'Vertical'; $tb.Dock = 'Fill'
-  $tb.BackColor = [System.Drawing.Color]::White
-  $tb.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-  $tb.Text = ($infoText -replace "`r`n","`n" -replace "`n","`r`n")
-  $tb.Select(0,0)
-  $bar = New-Object System.Windows.Forms.FlowLayoutPanel
-  $bar.Dock = 'Bottom'; $bar.Height = 54; $bar.FlowDirection = 'RightToLeft'; $bar.Padding = '10,10,10,10'
-  $ok = New-Object System.Windows.Forms.Button
-  $ok.Text = 'Installeren op eigen risico'; $ok.AutoSize = $true; $ok.Height = 30; $ok.Padding = '8,4,8,4'
-  $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
-  $cancel = New-Object System.Windows.Forms.Button
-  $cancel.Text = 'Annuleren'; $cancel.AutoSize = $true; $cancel.Height = 30; $cancel.Padding = '8,4,8,4'
-  $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
-  $bar.Controls.Add($ok); $bar.Controls.Add($cancel)
-  # Fill eerst toevoegen, dan de onderbalk: zo dokt de balk eerst (onderaan) en vult de tekst de rest.
-  $f.Controls.Add($tb); $f.Controls.Add($bar)
-  $f.AcceptButton = $ok; $f.CancelButton = $cancel
-  $res = $f.ShowDialog()
-  return ($res -eq [System.Windows.Forms.DialogResult]::OK)
-}
 
 # --- vermelding bij Windows 'Geinstalleerde apps' (HKCU, dus geen admin nodig) ---
 function Register-Arp {
@@ -179,6 +146,218 @@ function Register-Arp {
   Set-ItemProperty -Path $arpKey -Name 'NoModify'             -Value 1 -Type DWord
   Set-ItemProperty -Path $arpKey -Name 'NoRepair'             -Value 1 -Type DWord
   if ($sizeKB -gt 0) { Set-ItemProperty -Path $arpKey -Name 'EstimatedSize' -Value $sizeKB -Type DWord }
+}
+
+# --- inlog-taken registreren (verborgen, geen adminrechten) ---
+# Gewone 'powershell.exe -WindowStyle Hidden' (geen conhost --headless: dat patroon blokkeert Panda
+# als verborgen PowerShell). Geen venster dankzij de ShowWindow-truc in de scripts.
+function Register-LogonTask($name, $file) {
+  $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $file + '"')
+  $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $uid
+  $principal = New-ScheduledTaskPrincipal -UserId $uid -LogonType Interactive -RunLevel Limited
+  $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName $name -InputObject (New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings) -Force | Out-Null
+}
+
+# Samenvatting voor de klaar-pagina (en voor -Silent via Write-Host).
+function Get-SummaryText([bool]$envChanged) {
+  $nl = "`r`n"
+  $t  = "$appName $appVersion is geinstalleerd.$nl$nl"
+  $t += "- Snelbalk: start bij inloggen (zichtbaar bovenin). Per ongeluk gesloten?$nl"
+  $t += "  Druk op de Windows-toets, typ 'CGM Infused balk' en Enter.$nl"
+  $t += "- Dossier-iconen + ICPC + Woonverband: de injector draait bij inloggen.$nl"
+  $t += "- Tandem-brug (127.0.0.1:8765): draait bij inloggen; samen met de Tandem$nl"
+  $t += "  Infused-extensie verschijnen de Tandem-knoppen in de snelbalk.$nl"
+  $t += "- Verwijderen kan via Windows -> Instellingen -> Apps (zoek 'CGM Infused').$nl"
+  if ($envChanged) {
+    $t += $nl + "BELANGRIJK: sluit Mira nu VOLLEDIG af en start opnieuw.$nl"
+    $t += "Pas na die ene herstart verschijnen de dossier-iconen (de debug-poort wordt$nl"
+    $t += "alleen bij het opstarten van Mira gelezen). Werkt het daarna nog niet: log$nl"
+    $t += "een keer uit en weer in."
+  } else {
+    $t += $nl + "De debug-poort stond al aan; de dossier-iconen zijn actief na de$nl"
+    $t += "eerstvolgende Mira-herstart."
+  }
+  return $t
+}
+
+# --- de eigenlijke installatie (UI-loos; de wizard of -Silent roept dit aan) ---
+# $Status is een optionele scriptblock die een statusregel toont in de wizard.
+function Invoke-Install {
+  param([scriptblock]$Status = $null)
+  function Report($m) { if ($Status) { try { & $Status $m } catch {} } }
+
+  # opruimen van een eerdere losse installatie
+  Report 'Oude installatie opruimen...'
+  Unregister-ScheduledTask -TaskName 'MiraSnelbalk' -Confirm:$false -ErrorAction SilentlyContinue
+  Remove-Item (Join-Path $env:LOCALAPPDATA 'MiraSnelbalk') -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-StartupLnk 'Mira Infused.lnk'
+  Remove-StartupLnk 'Mira Snelbalk.lnk'
+
+  # bestanden plaatsen
+  Report 'Bestanden plaatsen...'
+  New-Item -ItemType Directory -Force -Path $dst | Out-Null
+  Copy-Item (Join-Path $PSScriptRoot 'snelbalk.ps1') $snelbalkPs1 -Force
+  Copy-Item (Join-Path $PSScriptRoot 'mira-infused-injector.ps1') $injectorPs1 -Force
+  Copy-Item (Join-Path $PSScriptRoot 'cgm-bridge.ps1') $bridgePs1 -Force
+  Copy-Item (Join-Path $PSScriptRoot 'mira-infused-bundle.js') $bundlePath -Force
+  # zd-launch.ps1: door de brug gestart (/portal) om 'Open ZorgDomein' e.d. in het Portalen-scherm te klikken
+  $zdLaunchPs1 = Join-Path $dst 'zd-launch.ps1'
+  if (Test-Path (Join-Path $PSScriptRoot 'zd-launch.ps1')) { Copy-Item (Join-Path $PSScriptRoot 'zd-launch.ps1') $zdLaunchPs1 -Force }
+  # installer zelf meekopieren, zodat 'Verwijderen' vanuit Windows Apps dit script kan aanroepen
+  $script:installedPs1 = Join-Path $dst 'install.ps1'
+  try { Copy-Item -LiteralPath $PSCommandPath -Destination $script:installedPs1 -Force } catch {}
+
+  # env-var (debug-poort) zetten
+  Report 'Debug-poort instellen...'
+  $cur = [Environment]::GetEnvironmentVariable($varName, 'User')
+  $envChanged = $false
+  if ([string]::IsNullOrWhiteSpace($cur)) { [Environment]::SetEnvironmentVariable($varName, $flag, 'User'); $envChanged = $true }
+  elseif ($cur -notmatch 'remote-debugging-port') { [Environment]::SetEnvironmentVariable($varName, ($cur.Trim() + ' ' + $flag), 'User'); $envChanged = $true }
+  # Mira is een ClickOnce-app en wordt gestart door dfsvc.exe. Een al draaiende dfsvc kent de
+  # nieuwe env-var niet en geeft hem dus ook niet aan Mira door. Stoppen is onschuldig: ClickOnce
+  # start dfsvc vanzelf opnieuw bij de volgende Mira-start (dan met de nieuwe omgeving).
+  Stop-Process -Name dfsvc -Force -ErrorAction SilentlyContinue
+
+  Restore-TerminalDefault
+
+  # inlog-taken registreren
+  Report 'Taken registreren...'
+  Register-LogonTask $taskBar $snelbalkPs1
+  Register-LogonTask $taskInj $injectorPs1
+  Register-LogonTask $taskBrug $bridgePs1
+
+  # Start-menu-snelkoppeling om de balk met een klik te heropenen als hij is afgesloten.
+  New-BalkShortcut
+  # Vermelding bij Windows 'Geinstalleerde apps' (met Verwijderen-knop).
+  Report 'Vermelding bij Windows Apps...'
+  try { Register-Arp -UninstallPs1 $script:installedPs1 } catch {}
+
+  if (-not $NoLaunch) {
+    Report 'Starten...'
+    Stop-Proc '*snelbalk.ps1*'
+    Stop-Proc '*mira-infused-injector*'
+    Stop-Proc '*cgm-bridge*'
+    Start-ScheduledTask -TaskName $taskBar
+    Start-ScheduledTask -TaskName $taskInj
+    Start-ScheduledTask -TaskName $taskBrug
+  }
+  return @{ EnvChanged = $envChanged }
+}
+
+# --- de installatie-wizard (uitleg/eigen risico -> bezig -> klaar) ---
+function Show-Wizard {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  [System.Windows.Forms.Application]::EnableVisualStyles()
+
+  $F = New-Object System.Windows.Forms.Form
+  $F.Text = 'CGM Infused installeren'
+  $F.StartPosition = 'CenterScreen'
+  $F.FormBorderStyle = 'FixedDialog'
+  $F.MaximizeBox = $false; $F.MinimizeBox = $false
+  $F.ClientSize = New-Object System.Drawing.Size(640, 580)
+  $F.TopMost = $true
+  $F.Font = New-Object System.Drawing.Font('Segoe UI', 9.75)
+
+  # kop
+  $hdr = New-Object System.Windows.Forms.Panel
+  $hdr.Dock = 'Top'; $hdr.Height = 58; $hdr.BackColor = [System.Drawing.Color]::White
+  $hTitle = New-Object System.Windows.Forms.Label
+  $hTitle.Text = 'CGM Infused'; $hTitle.AutoSize = $true
+  $hTitle.Font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold)
+  $hTitle.Location = New-Object System.Drawing.Point(16, 8)
+  $hSub = New-Object System.Windows.Forms.Label
+  $hSub.Text = "versie $appVersion"; $hSub.AutoSize = $true
+  $hSub.ForeColor = [System.Drawing.Color]::Gray
+  $hSub.Location = New-Object System.Drawing.Point(18, 36)
+  $hdr.Controls.Add($hTitle); $hdr.Controls.Add($hSub)
+  $sep = New-Object System.Windows.Forms.Label; $sep.Dock = 'Top'; $sep.Height = 2; $sep.BorderStyle = 'Fixed3D'
+
+  # knoppenbalk
+  $bar = New-Object System.Windows.Forms.Panel
+  $bar.Dock = 'Bottom'; $bar.Height = 54
+  $btnCancel = New-Object System.Windows.Forms.Button
+  $btnCancel.Text = 'Annuleren'; $btnCancel.Size = New-Object System.Drawing.Size(110, 30)
+  $btnCancel.Location = New-Object System.Drawing.Point(16, 12)
+  $btnOk = New-Object System.Windows.Forms.Button
+  $btnOk.Text = 'Installeren op eigen risico'; $btnOk.Size = New-Object System.Drawing.Size(212, 30)
+  $btnOk.Location = New-Object System.Drawing.Point(412, 12); $btnOk.Enabled = $false
+  $bar.Controls.Add($btnCancel); $bar.Controls.Add($btnOk)
+
+  # pagina 1: uitleg + akkoord
+  $p1 = New-Object System.Windows.Forms.Panel; $p1.Dock = 'Fill'
+  $tb = New-Object System.Windows.Forms.TextBox
+  $tb.Multiline = $true; $tb.ReadOnly = $true; $tb.WordWrap = $true; $tb.ScrollBars = 'Vertical'
+  $tb.Dock = 'Fill'; $tb.BackColor = [System.Drawing.Color]::White
+  $tb.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+  $tb.Text = ($infoText -replace "`r`n","`n" -replace "`n","`r`n"); $tb.Select(0, 0)
+  $chkPanel = New-Object System.Windows.Forms.Panel; $chkPanel.Dock = 'Bottom'; $chkPanel.Height = 36
+  $chk = New-Object System.Windows.Forms.CheckBox
+  $chk.Text = 'Ik begrijp het en installeer op eigen risico'; $chk.AutoSize = $true
+  $chk.Location = New-Object System.Drawing.Point(12, 8)
+  $chkPanel.Controls.Add($chk)
+  $p1.Controls.Add($tb); $p1.Controls.Add($chkPanel)
+
+  # pagina 2: bezig
+  $p2 = New-Object System.Windows.Forms.Panel; $p2.Dock = 'Fill'; $p2.Visible = $false
+  $lblBusy = New-Object System.Windows.Forms.Label
+  $lblBusy.Text = 'Bezig met installeren...'; $lblBusy.AutoSize = $true
+  $lblBusy.Font = New-Object System.Drawing.Font('Segoe UI', 11)
+  $lblBusy.Location = New-Object System.Drawing.Point(20, 40)
+  $pb = New-Object System.Windows.Forms.ProgressBar
+  $pb.Style = 'Marquee'; $pb.MarqueeAnimationSpeed = 30
+  $pb.Location = New-Object System.Drawing.Point(20, 78); $pb.Size = New-Object System.Drawing.Size(600, 22)
+  $lblStep = New-Object System.Windows.Forms.Label
+  $lblStep.Text = ''; $lblStep.AutoSize = $true; $lblStep.ForeColor = [System.Drawing.Color]::Gray
+  $lblStep.Location = New-Object System.Drawing.Point(20, 110)
+  $p2.Controls.Add($lblBusy); $p2.Controls.Add($pb); $p2.Controls.Add($lblStep)
+
+  # pagina 3: klaar
+  $p3 = New-Object System.Windows.Forms.Panel; $p3.Dock = 'Fill'; $p3.Visible = $false
+  $tbDone = New-Object System.Windows.Forms.TextBox
+  $tbDone.Multiline = $true; $tbDone.ReadOnly = $true; $tbDone.WordWrap = $true; $tbDone.ScrollBars = 'Vertical'
+  $tbDone.Dock = 'Fill'; $tbDone.BackColor = [System.Drawing.Color]::White
+  $tbDone.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+  $p3.Controls.Add($tbDone)
+
+  # Fill-panels eerst, dan de gedokte randen (docking-volgorde): balk -> scheiding -> kop.
+  $F.Controls.Add($p1); $F.Controls.Add($p2); $F.Controls.Add($p3)
+  $F.Controls.Add($bar); $F.Controls.Add($sep); $F.Controls.Add($hdr)
+
+  $chk.Add_CheckedChanged({ $btnOk.Enabled = $chk.Checked })
+  $btnCancel.Add_Click({ $F.Close() })
+
+  $script:wizResult = $false
+  $btnOk.Add_Click({
+    $p1.Visible = $false; $p3.Visible = $false; $p2.Visible = $true
+    $btnOk.Enabled = $false; $btnCancel.Enabled = $false
+    $hSub.Text = 'Bezig met installeren...'
+    [System.Windows.Forms.Application]::DoEvents()
+    $envChanged = $false; $err = $null
+    try {
+      $r = Invoke-Install -Status { param($m) $lblStep.Text = $m; [System.Windows.Forms.Application]::DoEvents() }
+      $envChanged = [bool]$r.EnvChanged
+      $script:wizResult = $true
+    } catch { $err = $_.Exception.Message }
+    $p2.Visible = $false; $p3.Visible = $true
+    if ($err) {
+      $tbDone.Text = "Er ging iets mis tijdens de installatie:`r`n`r`n$err`r`n`r`nProbeer het opnieuw, of laat het weten."
+      $hSub.Text = 'Mislukt'
+    } else {
+      $tbDone.Text = (Get-SummaryText $envChanged)
+      $hSub.Text = 'Klaar'
+    }
+    $tbDone.Select(0, 0)
+    $btnOk.Visible = $false
+    $btnCancel.Text = 'Sluiten'; $btnCancel.Enabled = $true
+    $btnCancel.Location = New-Object System.Drawing.Point(($F.ClientSize.Width - 126), 12)
+  })
+
+  $F.CancelButton = $btnCancel
+  $F.Add_Shown({ $F.Activate(); $F.BringToFront() })
+  [void]$F.ShowDialog()
+  return $script:wizResult
 }
 
 if ($Uninstall) {
@@ -202,100 +381,20 @@ if ($Uninstall) {
   return
 }
 
-# --- eerst uitleg tonen en akkoord vragen (tenzij -Silent) ---
-if (-not $Silent) {
-  if (-not (Show-RiskDialog)) {
-    Write-Host "Installatie geannuleerd. Er is niets gewijzigd."
-    return
-  }
+# --- hoofdstroom: installeren ---
+if ($Silent) {
+  $r = Invoke-Install
+  Write-Host ''
+  Write-Host (Get-SummaryText ([bool]$r.EnvChanged))
+  return
 }
 
-# --- opruimen van een eerdere losse installatie ---
-Unregister-ScheduledTask -TaskName 'MiraSnelbalk' -Confirm:$false -ErrorAction SilentlyContinue
-Remove-Item (Join-Path $env:LOCALAPPDATA 'MiraSnelbalk') -Recurse -Force -ErrorAction SilentlyContinue
-Remove-StartupLnk 'Mira Infused.lnk'
-Remove-StartupLnk 'Mira Snelbalk.lnk'
-
-# --- bestanden plaatsen ---
-New-Item -ItemType Directory -Force -Path $dst | Out-Null
-Copy-Item (Join-Path $PSScriptRoot 'snelbalk.ps1') $snelbalkPs1 -Force
-Copy-Item (Join-Path $PSScriptRoot 'mira-infused-injector.ps1') $injectorPs1 -Force
-Copy-Item (Join-Path $PSScriptRoot 'cgm-bridge.ps1') $bridgePs1 -Force
-Copy-Item (Join-Path $PSScriptRoot 'mira-infused-bundle.js') $bundlePath -Force
-# zd-launch.ps1: door de brug gestart (/portal) om 'Open ZorgDomein' e.d. in het Portalen-scherm te klikken
-$zdLaunchPs1 = Join-Path $dst 'zd-launch.ps1'
-if (Test-Path (Join-Path $PSScriptRoot 'zd-launch.ps1')) { Copy-Item (Join-Path $PSScriptRoot 'zd-launch.ps1') $zdLaunchPs1 -Force }
-# installer zelf meekopieren, zodat 'Verwijderen' vanuit Windows Apps dit script kan aanroepen
-$installedPs1 = Join-Path $dst 'install.ps1'
-try { Copy-Item -LiteralPath $PSCommandPath -Destination $installedPs1 -Force } catch {}
-
-# --- env-var (debug-poort) zetten ---
-$cur = [Environment]::GetEnvironmentVariable($varName, 'User')
-$envChanged = $false
-if ([string]::IsNullOrWhiteSpace($cur)) { [Environment]::SetEnvironmentVariable($varName, $flag, 'User'); $envChanged = $true }
-elseif ($cur -notmatch 'remote-debugging-port') { [Environment]::SetEnvironmentVariable($varName, ($cur.Trim() + ' ' + $flag), 'User'); $envChanged = $true }
-# Mira is een ClickOnce-app en wordt gestart door dfsvc.exe. Een al draaiende dfsvc kent de
-# nieuwe env-var niet en geeft hem dus ook niet aan Mira door. Stoppen is onschuldig: ClickOnce
-# start dfsvc vanzelf opnieuw bij de volgende Mira-start (dan met de nieuwe omgeving).
-Stop-Process -Name dfsvc -Force -ErrorAction SilentlyContinue
-
-# --- standaard-terminal NIET meer wijzigen (op verzoek teruggedraaid) ---
-# De register-truc (standaard-terminal = Console Host) is teruggedraaid. Gevolg: onder Windows
-# Terminal kunnen de drie console-vensters zichtbaar zijn; dat is bewust geaccepteerd. De
-# uninstaller zet een eventueel eerder gezette waarde netjes terug (Restore-TerminalDefault).
-$termGezet = $false
-Restore-TerminalDefault
-
-# --- inlog-taken registreren (verborgen, geen adminrechten) ---
-# Gewone 'powershell.exe -WindowStyle Hidden' (geen conhost --headless: dat patroon blokkeert Panda
-# als verborgen PowerShell). Geen venster dankzij Console Host + de ShowWindow-truc in de scripts.
-function Register-LogonTask($name, $file) {
-  $action    = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $file + '"')
-  $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $uid
-  $principal = New-ScheduledTaskPrincipal -UserId $uid -LogonType Interactive -RunLevel Limited
-  $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-  Register-ScheduledTask -TaskName $name -InputObject (New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings) -Force | Out-Null
+# interactief: wizard tonen. Geen GUI beschikbaar? dan toch headless installeren.
+$guiOk = $true
+try { Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop; Add-Type -AssemblyName System.Drawing -ErrorAction Stop } catch { $guiOk = $false }
+if (-not $guiOk) {
+  $r = Invoke-Install
+  Write-Host (Get-SummaryText ([bool]$r.EnvChanged))
+  return
 }
-Register-LogonTask $taskBar $snelbalkPs1
-Register-LogonTask $taskInj $injectorPs1
-Register-LogonTask $taskBrug $bridgePs1
-
-# Start-menu-snelkoppeling om de balk met een klik te heropenen als hij is afgesloten.
-New-BalkShortcut
-
-# Vermelding bij Windows 'Geinstalleerde apps' (met Verwijderen-knop).
-try { Register-Arp -UninstallPs1 $installedPs1 } catch {}
-
-if (-not $NoLaunch) {
-  Stop-Proc '*snelbalk.ps1*'
-  Stop-Proc '*mira-infused-injector*'
-  Stop-Proc '*cgm-bridge*'
-  Start-ScheduledTask -TaskName $taskBar
-  Start-ScheduledTask -TaskName $taskInj
-  Start-ScheduledTask -TaskName $taskBrug
-}
-
-Write-Host ""
-Write-Host "$appName $appVersion is geinstalleerd."
-Write-Host "- Snelbalk: start bij inloggen (nu zichtbaar bovenin)."
-Write-Host "  Per ongeluk gesloten? Win -> 'CGM Infused balk' (snelkoppeling in het Start-menu)."
-Write-Host "- Dossier-iconen + ICPC + Woonverband: injector draait bij inloggen."
-Write-Host "- Tandem-brug (localhost:8765): draait bij inloggen; samen met de Tandem Infused-"
-Write-Host "  browserextensie verschijnen de Tandem-knoppen in de snelbalk zodra Tandem open staat."
-Write-Host "- Verwijderen kan via Windows -> Instellingen -> Apps (zoek 'CGM Infused')."
-if ($termGezet) {
-  Write-Host "- Standaard-terminal op 'Windows Console Host' gezet, zodat de scripts verborgen"
-  Write-Host "  draaien (geen cmd/powershell-schermpjes). Verwijderen zet dit weer terug."
-}
-if ($envChanged) {
-  Write-Host ""
-  Write-Host ">> BELANGRIJK: sluit Mira nu VOLLEDIG af en start opnieuw via de snelkoppeling. <<"
-  Write-Host "   Pas na die ene herstart verschijnen de dossier-iconen"
-  Write-Host "   (de debug-poort wordt alleen bij het opstarten van Mira gelezen)."
-  Write-Host "   Werkt het daarna nog niet: log een keer uit en weer in."
-}
-else {
-  Write-Host "- De debug-poort stond al aan; de dossier-iconen zijn actief na de eerstvolgende Mira-herstart."
-  Write-Host "  Log bij problemen: $dst\injector.log"
-}
-Write-Host ""
+[void](Show-Wizard)

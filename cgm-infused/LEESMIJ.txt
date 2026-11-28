@@ -1,4 +1,4 @@
-CGM INFUSED  —  versie 1.4.4
+CGM INFUSED  —  versie 1.4.5
 ============================
 
 Verbeteringen aan CGM / Mira, in een pakket. ONOFFICIEEL en GEEN product van
@@ -36,8 +36,11 @@ lokaal; het vierde (de browserextensie) zet je er zelf apart bij.
 INSTALLEREN
 -----------
 1. Pak deze map/zip uit op de werk-pc (bijv. op het bureaublad).
-2. Dubbelklik op:  Installeer CGM Infused.cmd
-3. Lees het uitlegvenster en klik op "Installeren op eigen risico".
+2. Dubbelklik op:  Installeer CGM Infused.vbs
+   (start zonder zwart venster; de installatie-wizard verschijnt vanzelf.
+   Werkt dat niet, gebruik dan "Installeer CGM Infused.cmd".)
+3. Lees de uitleg, vink "Ik begrijp het en installeer op eigen risico" aan en
+   klik op "Installeren op eigen risico". De wizard meldt wanneer hij klaar is.
 4. De snelbalk verschijnt meteen.
 5. BELANGRIJK voor de dossier-iconen: sluit Mira daarna EEN keer volledig af en
    start opnieuw. Pas dan leest Mira de debug-poort en verschijnen de iconen.
