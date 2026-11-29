@@ -38,10 +38,13 @@ $script:zdOpen  = ''     # door Mira gezette pending-form (eenmalig door de exte
 # cachen daarom de laatst gepushte lijst naar schijf en laden die bij start terug; de
 # extensie werkt 'm daarna bij (bij browser-start / wijziging / de minuut-hartslag).
 $script:zdCacheFile = Join-Path $PSScriptRoot 'zd-links.json'
+$script:zdEver = $false   # heeft de extensie op deze pc ooit een lijst gepusht? (voor de lege-lijst-hint)
 try {
   if (Test-Path -LiteralPath $script:zdCacheFile) {
     $cached = (Get-Content -LiteralPath $script:zdCacheFile -Raw -Encoding UTF8).Trim()
-    if ($cached -and $cached.StartsWith('[')) { $script:zdLinks = $cached; BLog "zd-links uit cache geladen" }
+    # Het cachebestand wordt alleen geschreven nadat de extensie heeft gepusht, dus het
+    # bestaan ervan betekent: de extensie is hier geweest (ever = true), ook bij een lege lijst.
+    if ($cached -and $cached.StartsWith('[')) { $script:zdLinks = $cached; $script:zdEver = $true; BLog "zd-links uit cache geladen" }
   }
 } catch { BLog ("zd-cache laden FOUT: " + $_.Exception.Message) }
 
@@ -115,6 +118,7 @@ while ($true) {
     # Keuzelijst met ZorgDomein-formulieren. De extensie POST't 'm, Mira GET't 'm voor de flyout.
     elseif ($path -eq '/zd-links' -and $req.HttpMethod -eq 'POST') {
       $new = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      $script:zdEver = $true   # de extensie leeft (ook een lege lijst telt als 'geweest')
       if ($new -ne $script:zdLinks) {
         $script:zdLinks = $new
         # naar schijf, zodat de lijst bij de volgende (lege) herstart meteen terug is.
@@ -125,6 +129,21 @@ while ($true) {
       Write-Body $res '{"ok":true}'
     }
     elseif ($path -eq '/zd-links' -and $req.HttpMethod -eq 'GET') { Write-Body $res $script:zdLinks }
+
+    # Meta voor de dossier-flyout: of de extensie ooit heeft gepusht, zodat Mira bij een lege
+    # lijst 'extensie installeren' (nog nooit) vs 'snelkoppelingen toevoegen' (wel) kan tonen.
+    elseif ($path -eq '/zd-meta' -and $req.HttpMethod -eq 'GET') {
+      Write-Body $res ('{"ever":' + (JBool $script:zdEver) + '}')
+    }
+    # Opent de add-onpagina van Zorgdomein Infused in de standaardbrowser (vaste URL). De
+    # WebView kan zelf lastig een extern venster openen; de brug doet het met Start-Process.
+    elseif ($path -eq '/zd-ext' -and $req.HttpMethod -eq 'GET') {
+      try {
+        Start-Process 'https://microsoftedge.microsoft.com/addons/detail/mehfpjeblkfbobhimioegkflielbcemk' | Out-Null
+        BLog "zd-ext geopend"
+        Write-Body $res '{"ok":true}'
+      } catch { BLog ("zd-ext FOUT: " + $_.Exception.Message); Write-Body $res '{"ok":false}' }
+    }
 
     # Gekozen formulier. Mira POST't {"form":".."}; de extensie GET't het eenmalig op (en wist).
     elseif ($path -eq '/zd-open' -and $req.HttpMethod -eq 'POST') {

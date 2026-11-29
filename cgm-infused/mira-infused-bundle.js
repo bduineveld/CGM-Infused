@@ -1983,14 +1983,7 @@ window.MiraICPC={list:ICPC,
     navbarSelector: ".cgm-navbar",
     groupSelector: "cgm-nl-navbargroup",
     headerSelector: ".submenu",
-    listSelector: ".submenu-list",
-    // testkopjes zolang Zorgdomein Infused nog geen links naar de brug pusht (zonder inhoud)
-    defaultItems: [
-      { id: "lab",     label: "Lab" },
-      { id: "kweek",   label: "Kweek" },
-      { id: "echo",    label: "Echo" },
-      { id: "rontgen", label: "Röntgen" }
-    ]
+    listSelector: ".submenu-list"
   };
 
   // ZorgDomein-icoon (eigen asset van Bart, 1:1 voor nette uitlijning), inline met
@@ -2035,7 +2028,8 @@ window.MiraICPC={list:ICPC,
 
   // ---- flyout (één gedeeld element, fixed gepositioneerd zodat de navbar het niet afknipt) ----
   var flyout = null, hideTimer = null;
-  var items = cfg.defaultItems.slice();
+  var items = [];
+  var loaded = false;
 
   function ensureFlyout() {
     if (flyout) return flyout;
@@ -2046,20 +2040,31 @@ window.MiraICPC={list:ICPC,
     document.body.appendChild(flyout);
     return flyout;
   }
+  function setItems(arr) {
+    items = arr; loaded = true;
+    if (flyout && flyout.classList.contains("open")) renderItems();
+  }
   function renderItems() {
     var f = ensureFlyout(); f.innerHTML = "";
+    if (!loaded) {
+      var l = document.createElement("div");
+      l.className = "mira-zd-item mira-zd-note"; l.textContent = "Even laden…";
+      f.appendChild(l); return;
+    }
     items.forEach(function (it) {
       var row = document.createElement("div");
-      row.className = "mira-zd-item";
+      row.className = "mira-zd-item" + (it.action ? " mira-zd-action" : "");
       row.textContent = it.label;
       row.addEventListener("click", function (e) {
-        e.preventDefault(); e.stopPropagation(); hideFlyout(); launchZorgDomein(it.id);
+        e.preventDefault(); e.stopPropagation(); hideFlyout();
+        if (it.action === "ext") openExtPage(); else launchZorgDomein(it.id);
       });
       f.appendChild(row);
     });
   }
   function showFlyoutAt(li) {
     renderItems();
+    loadLinks();   // bij elke hover verversen: pakt een net geinstalleerde extensie / nieuwe links mee
     var r = li.getBoundingClientRect();
     flyout.style.left = (r.right - 2) + "px";
     flyout.style.top = r.top + "px";
@@ -2068,19 +2073,34 @@ window.MiraICPC={list:ICPC,
   function scheduleHide() { if (hideTimer) clearTimeout(hideTimer); hideTimer = setTimeout(hideFlyout, 200); }
   function hideFlyout() { if (flyout) flyout.classList.remove("open"); if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; } }
 
-  // keuzelijst uit Zorgdomein Infused (via de brug) ophalen; anders standaard-testkopjes
+  // Open de add-onpagina van de extensie via de brug (de WebView kan zelf lastig een
+  // extern browservenster openen; de brug doet het met Start-Process).
+  function openExtPage() {
+    try { fetch(cfg.bridgeBase + "/zd-ext").catch(function () {}); } catch (_) {}
+  }
+
+  var INSTALL_ITEM  = { label: "Browserextensie 'Zorgdomein Infused' installeren…", action: "ext" };
+  var ADDLINKS_ITEM = { label: "Snelkoppelingen toevoegen in Zorgdomein Infused…", action: "ext" };
+
+  // Keuzelijst uit Zorgdomein Infused (via de brug) ophalen. Lege lijst -> een slimme actie:
+  // 'extensie installeren' als die nog nooit heeft gepusht (/zd-meta ever=false), anders
+  // 'snelkoppelingen toevoegen' (extensie is er wel, maar zonder links).
   function loadLinks() {
     try {
       fetch(cfg.bridgeBase + "/zd-links").then(function (r) { return r.json(); }).then(function (list) {
         if (Array.isArray(list) && list.length) {
           // Zorgdomein Infused pusht links als {name, link (ZD-pad), episodelijstNodig}.
           // id = het pad (dat posten we naar /zd-open), label = de naam.
-          items = list.map(function (x) {
+          setItems(list.map(function (x) {
             return { id: (x.link || x.id || ""), label: (x.name || x.label || String(x)) };
-          });
+          }));
+        } else {
+          fetch(cfg.bridgeBase + "/zd-meta").then(function (r) { return r.json(); }).then(function (m) {
+            setItems([ (m && m.ever) ? ADDLINKS_ITEM : INSTALL_ITEM ]);
+          }).catch(function () { setItems([ INSTALL_ITEM ]); });
         }
-      }).catch(function () {});
-    } catch (_) {}
+      }).catch(function () { setItems([ INSTALL_ITEM ]); });
+    } catch (_) { loaded = true; }
   }
 
   function injectCss() {
@@ -2098,7 +2118,10 @@ window.MiraICPC={list:ICPC,
       "padding:5px 0;font:13px 'Segoe UI',system-ui,sans-serif;color:#15314c}" +
       ".mira-zd-flyout.open{display:block}" +
       ".mira-zd-flyout .mira-zd-item{padding:7px 14px;cursor:pointer;white-space:nowrap}" +
-      ".mira-zd-flyout .mira-zd-item:hover{background:#eaf5f3;color:#06645b}";
+      ".mira-zd-flyout .mira-zd-item:hover{background:#eaf5f3;color:#06645b}" +
+      ".mira-zd-flyout .mira-zd-note{color:#7a8aa0;cursor:default}" +
+      ".mira-zd-flyout .mira-zd-note:hover{background:transparent;color:#7a8aa0}" +
+      ".mira-zd-flyout .mira-zd-action{color:#06645b;font-style:italic}";
     document.head.appendChild(s);
   }
 
