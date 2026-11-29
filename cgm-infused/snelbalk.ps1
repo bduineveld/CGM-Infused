@@ -375,6 +375,65 @@ function Open-SettingsInDossier {
   Log ("instellingen openen -> " + (Invoke-Inject -WsUrl $ws -Expr $expr))
 }
 
+# ---------- Updatecontrole (GitHub) ----------
+# Lichte achtergrond-check: haal de online VERSION op; staat er een nieuwere dan de geinstalleerde,
+# toon dan het 'Bijwerken'-knopje. De eigenlijke update draait cgm-update.ps1 (download + install -Silent).
+$script:UpdVerUrl       = 'https://raw.githubusercontent.com/bduineveld/CGM-Infused/main/VERSION'
+$script:UpdInstalledPs1 = Join-Path $script:BaseDir 'install.ps1'
+$script:UpdScript       = Join-Path $script:BaseDir 'cgm-update.ps1'
+function Get-InstalledVer {
+  try {
+    $m = Select-String -Path $script:UpdInstalledPs1 -Pattern "appVersion\s*=\s*'([^']+)'" | Select-Object -First 1
+    if ($m) { return $m.Matches[0].Groups[1].Value.Trim() }
+  } catch {}
+  return $null
+}
+function Parse-Ver2([string]$s) {
+  if (-not $s) { return $null }
+  $mm = [regex]::Match($s.Trim(), '^\d+(\.\d+){1,3}')
+  if (-not $mm.Success) { return $null }
+  try { return [version]$mm.Value } catch { return $null }
+}
+function Check-UpdateAsync {
+  $instStr = Get-InstalledVer
+  $inst = Parse-Ver2 $instStr
+  if (-not $inst) { return }
+  $url = $script:UpdVerUrl + '?t=' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+  $ps = [PowerShell]::Create()
+  [void]$ps.AddScript({
+    param($u)
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+      $wc = New-Object Net.WebClient; $wc.Encoding = [Text.Encoding]::UTF8
+      try { $wc.Proxy = [Net.WebRequest]::GetSystemWebProxy(); $wc.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials } catch {}
+      $wc.Headers.Add('User-Agent', 'CGMInfused-Snelbalk'); $wc.Headers.Add('Cache-Control', 'no-cache')
+      return $wc.DownloadString($u)
+    } catch { return ('ERR:' + $_.Exception.Message) }
+  }).AddArgument($url)
+  $async = $ps.BeginInvoke()
+  $timer2 = New-Object System.Windows.Threading.DispatcherTimer
+  $timer2.Interval = [TimeSpan]::FromMilliseconds(150)
+  $timer2.Add_Tick({
+    if (-not $async.IsCompleted) { return }
+    $timer2.Stop()
+    $txt = $null; try { $r = $ps.EndInvoke($async); if ($r -and $r.Count -ge 1) { $txt = [string]$r[$r.Count - 1] } } catch {}
+    try { $ps.Dispose() } catch {}
+    if ($txt -and $txt -notlike 'ERR:*') {
+      $rem = Parse-Ver2 $txt
+      if ($rem -and $rem -gt $inst) {
+        $b = $win.FindName('bUpdate')
+        if ($b) {
+          $t = $win.FindName('updText'); if ($t) { $t.Text = ('Bijwerken ' + $rem.ToString()) }
+          $b.ToolTip = ('Nieuwe versie ' + $rem.ToString() + ' beschikbaar (je hebt ' + $instStr + ') - klik om bij te werken')
+          $b.Visibility = [System.Windows.Visibility]::Visible
+        }
+        Log ("update beschikbaar: online " + $rem.ToString() + " > geinstalleerd " + $instStr)
+      } else { Log ("update-check: up-to-date (" + $instStr + ")") }
+    } else { Log ("update-check mislukt: " + $txt) }
+  }.GetNewClosure())
+  $timer2.Start()
+}
+
 # ---------- UI ----------
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -467,6 +526,13 @@ function Open-SettingsInDossier {
         <Button x:Name="bU2" Content="20-30"/>
         <Button x:Name="bU3" Content="30+"/>
       </StackPanel>
+      <!-- Bijwerken: alleen zichtbaar als er een nieuwere versie op GitHub staat -->
+      <Button x:Name="bUpdate" ToolTip="Nieuwe versie beschikbaar - klik om bij te werken" Background="#2E7D32" Margin="8,0,0,0" Padding="8,5" Visibility="Collapsed">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE896;" FontSize="13" Margin="0,0,5,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="updText" Text="Bijwerken" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
       <Button x:Name="bSettings" ToolTip="Instellingen (open een dossier)" IsEnabled="False" Margin="8,0,0,0" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center"/></Button>
       <Button x:Name="bClose"   Content="X" Background="#7A2E3A" Margin="3,0,0,0" Padding="8,5"/>
     </StackPanel>
@@ -496,7 +562,7 @@ $win.FindName('bRecept').Add_Click({  Navigate 'recept' })
 $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 
 # ---------- Tandem-knoppen ----------
-$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null
+$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null; $script:updTick = 0
 $script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
 $script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
 $win.FindName('bTandem').Add_Click({ try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } })
@@ -535,12 +601,24 @@ $win.FindName('bU1').Add_Click({ Set-UitActive 1; Wk-PostAsync '/api/uitloop' ('
 $win.FindName('bU2').Add_Click({ Set-UitActive 2; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":2}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
 $win.FindName('bU3').Add_Click({ Set-UitActive 3; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":3}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
 $win.FindName('bSettings').Add_Click({ Open-SettingsInDossier })
+# Bijwerken: start de updater (vraagt zelf om bevestiging en meldt het resultaat).
+$win.FindName('bUpdate').Add_Click({
+  try {
+    if (Test-Path $script:UpdScript) {
+      Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $script:UpdScript + '"'))
+      Log 'updater gestart'
+    } else { Log ('updater niet gevonden: ' + $script:UpdScript) }
+  } catch { Log ('update starten fout: ' + $_.Exception.Message) }
+})
 
 # actieve-CGM blijven volgen
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(400)
 $timer.Add_Tick({
   try {
+    # updatecontrole: ~5 s na start en daarna elke ~4 uur (los van of CGM op de voorgrond staat)
+    $script:updTick++
+    if ($script:updTick -eq 12 -or ($script:updTick % 36000 -eq 0)) { try { Check-UpdateAsync } catch {} }
     # bepaal of CGM op de voorgrond staat; zo niet, verberg de balk (valt anders over Edge/tabbladen)
     $h = [Native]::GetForegroundWindow()
     $isCgm = $false; $fgName = '(geen)'

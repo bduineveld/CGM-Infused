@@ -1,4 +1,4 @@
-CGM INFUSED  —  versie 1.4.7
+CGM INFUSED  —  versie 1.4.8
 ============================
 
 Verbeteringen aan CGM / Mira, in een pakket. ONOFFICIEEL en GEEN product van
@@ -53,6 +53,16 @@ INSTALLEREN
 Geen adminrechten nodig; alles wordt alleen voor jouw gebruiker geinstalleerd
 (in %LOCALAPPDATA%\CGMInfused, plus drie geplande taken die bij inloggen
 starten). CGM Infused verschijnt bij Windows -> Instellingen -> Apps.
+
+
+BIJWERKEN
+---------
+De snelbalk kijkt op de achtergrond (bij het inloggen en daarna elke paar uur)
+of er op GitHub een nieuwere versie staat. Zo ja, dan verschijnt rechts in de
+balk een groen knopje "Bijwerken 1.x.x". Eén klik, bevestigen, en CGM Infused
+werkt zichzelf bij: de snelbalk, injector en brug starten daarna opnieuw op;
+Mira zelf wordt niet afgesloten. (Voor de dossier-iconen hoef je Mira alleen
+opnieuw te starten als er iets aan de injector/debug-poort is veranderd.)
 
 
 VERWIJDEREN

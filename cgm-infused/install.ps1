@@ -5,7 +5,7 @@ param([switch]$Uninstall,[switch]$NoLaunch,[switch]$Silent)
 # -Silent : geen wizard (headless installeren, of verwijderen vanuit 'Apps').
 $ErrorActionPreference = 'Stop'
 $appName = 'CGM Infused'
-$appVersion = '1.4.7'
+$appVersion = '1.4.8'
 $dst = Join-Path $env:LOCALAPPDATA 'CGMInfused'
 $snelbalkPs1 = Join-Path $dst 'snelbalk.ps1'
 $injectorPs1 = Join-Path $dst 'mira-infused-injector.ps1'
@@ -204,6 +204,8 @@ function Invoke-Install {
   # zd-launch.ps1: door de brug gestart (/portal) om 'Open ZorgDomein' e.d. in het Portalen-scherm te klikken
   $zdLaunchPs1 = Join-Path $dst 'zd-launch.ps1'
   if (Test-Path (Join-Path $PSScriptRoot 'zd-launch.ps1')) { Copy-Item (Join-Path $PSScriptRoot 'zd-launch.ps1') $zdLaunchPs1 -Force }
+  # cgm-update.ps1: bijwerken via GitHub (de snelbalk toont een knopje als er een nieuwe versie is)
+  if (Test-Path (Join-Path $PSScriptRoot 'cgm-update.ps1')) { Copy-Item (Join-Path $PSScriptRoot 'cgm-update.ps1') (Join-Path $dst 'cgm-update.ps1') -Force }
   # installer zelf meekopieren, zodat 'Verwijderen' vanuit Windows Apps dit script kan aanroepen
   $script:installedPs1 = Join-Path $dst 'install.ps1'
   try { Copy-Item -LiteralPath $PSCommandPath -Destination $script:installedPs1 -Force } catch {}
