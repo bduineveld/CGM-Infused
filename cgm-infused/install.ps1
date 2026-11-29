@@ -5,7 +5,7 @@ param([switch]$Uninstall,[switch]$NoLaunch,[switch]$Silent)
 # -Silent : geen wizard (headless installeren, of verwijderen vanuit 'Apps').
 $ErrorActionPreference = 'Stop'
 $appName = 'CGM Infused'
-$appVersion = '1.4.5'
+$appVersion = '1.4.6'
 $dst = Join-Path $env:LOCALAPPDATA 'CGMInfused'
 $snelbalkPs1 = Join-Path $dst 'snelbalk.ps1'
 $injectorPs1 = Join-Path $dst 'mira-infused-injector.ps1'
@@ -319,7 +319,16 @@ function Show-Wizard {
   $tbDone.Multiline = $true; $tbDone.ReadOnly = $true; $tbDone.WordWrap = $true; $tbDone.ScrollBars = 'Vertical'
   $tbDone.Dock = 'Fill'; $tbDone.BackColor = [System.Drawing.Color]::White
   $tbDone.Font = New-Object System.Drawing.Font('Segoe UI', 10)
-  $p3.Controls.Add($tbDone)
+  # klikbare link naar het 4e onderdeel (browserextensie); die plaatst de installer niet zelf
+  $extUrl = 'https://microsoftedge.microsoft.com/addons/detail/mehfpjeblkfbobhimioegkflielbcemk'
+  $linkPanel = New-Object System.Windows.Forms.Panel; $linkPanel.Dock = 'Bottom'; $linkPanel.Height = 38; $linkPanel.BackColor = [System.Drawing.Color]::White
+  $lnkExt = New-Object System.Windows.Forms.LinkLabel
+  $lnkExt.Text = "Nog doen: installeer de browserextensie 'Zorgdomein Infused' ->"
+  $lnkExt.AutoSize = $true; $lnkExt.Location = New-Object System.Drawing.Point(12, 10)
+  $lnkExt.Add_LinkClicked({ try { Start-Process $extUrl } catch {} })
+  $linkPanel.Controls.Add($lnkExt)
+  # Fill eerst, dan de gedokte onderrand (docking-volgorde).
+  $p3.Controls.Add($tbDone); $p3.Controls.Add($linkPanel)
 
   # Fill-panels eerst, dan de gedokte randen (docking-volgorde): balk -> scheiding -> kop.
   $F.Controls.Add($p1); $F.Controls.Add($p2); $F.Controls.Add($p3)
@@ -344,6 +353,7 @@ function Show-Wizard {
     if ($err) {
       $tbDone.Text = "Er ging iets mis tijdens de installatie:`r`n`r`n$err`r`n`r`nProbeer het opnieuw, of laat het weten."
       $hSub.Text = 'Mislukt'
+      $linkPanel.Visible = $false
     } else {
       $tbDone.Text = (Get-SummaryText $envChanged)
       $hSub.Text = 'Klaar'

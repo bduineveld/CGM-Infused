@@ -33,6 +33,17 @@ $script:cmds = New-Object System.Collections.ArrayList
 # ZorgDomein-relais (Mira <-> Zorgdomein Infused-extensie): linklijst + pending form
 $script:zdLinks = '[]'   # door de extensie gepushte keuzelijst (JSON-array)
 $script:zdOpen  = ''     # door Mira gezette pending-form (eenmalig door de extensie opgehaald)
+# De lijst leeft normaal alleen in het geheugen; de inlogtaak herstart de brug leeg, dus
+# zou de dossier-flyout bij inloggen leeg zijn tot de browser één keer is geopend. We
+# cachen daarom de laatst gepushte lijst naar schijf en laden die bij start terug; de
+# extensie werkt 'm daarna bij (bij browser-start / wijziging / de minuut-hartslag).
+$script:zdCacheFile = Join-Path $PSScriptRoot 'zd-links.json'
+try {
+  if (Test-Path -LiteralPath $script:zdCacheFile) {
+    $cached = (Get-Content -LiteralPath $script:zdCacheFile -Raw -Encoding UTF8).Trim()
+    if ($cached -and $cached.StartsWith('[')) { $script:zdLinks = $cached; BLog "zd-links uit cache geladen" }
+  }
+} catch { BLog ("zd-cache laden FOUT: " + $_.Exception.Message) }
 
 function Write-Body($res, $text) {
   $bytes = [Text.Encoding]::UTF8.GetBytes([string]$text)
@@ -103,8 +114,14 @@ while ($true) {
 
     # Keuzelijst met ZorgDomein-formulieren. De extensie POST't 'm, Mira GET't 'm voor de flyout.
     elseif ($path -eq '/zd-links' -and $req.HttpMethod -eq 'POST') {
-      $script:zdLinks = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
-      BLog "zd-links gezet"
+      $new = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      if ($new -ne $script:zdLinks) {
+        $script:zdLinks = $new
+        # naar schijf, zodat de lijst bij de volgende (lege) herstart meteen terug is.
+        # Alleen bij wijziging, dus de minuut-hartslag met dezelfde lijst schrijft niet.
+        try { [System.IO.File]::WriteAllText($script:zdCacheFile, [string]$new, (New-Object System.Text.UTF8Encoding($false))) } catch { BLog ("zd-cache schrijven FOUT: " + $_.Exception.Message) }
+        BLog "zd-links gezet"
+      }
       Write-Body $res '{"ok":true}'
     }
     elseif ($path -eq '/zd-links' -and $req.HttpMethod -eq 'GET') { Write-Body $res $script:zdLinks }

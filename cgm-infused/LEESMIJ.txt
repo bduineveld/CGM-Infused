@@ -1,4 +1,4 @@
-CGM INFUSED  —  versie 1.4.5
+CGM INFUSED  —  versie 1.4.6
 ============================
 
 Verbeteringen aan CGM / Mira, in een pakket. ONOFFICIEEL en GEEN product van
@@ -30,7 +30,11 @@ lokaal; het vierde (de browserextensie) zet je er zelf apart bij.
 
 4) BROWSEREXTENSIE
    "Zorgdomein Infused" (en eventueel "Tandem Infused") in je browser. Die voeg
-   je er apart bij; de installer plaatst die niet zelf.
+   je er apart bij; de installer plaatst die niet zelf. Installeren kan via:
+   https://microsoftedge.microsoft.com/addons/detail/mehfpjeblkfbobhimioegkflielbcemk
+   (de installatie-wizard toont deze link ook op de laatste pagina.)
+   Je ZorgDomein-snelkoppelingen beheer je in de extensie zelf; ze synchroniseren
+   via je browser-account en worden vanzelf aan CGM Infused doorgegeven.
 
 
 INSTALLEREN
