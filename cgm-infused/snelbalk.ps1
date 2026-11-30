@@ -566,6 +566,20 @@ $script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:
 $script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
 $script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
 $script:brGreen = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E7D32'))
+# ---------- laad-spinner op de samenvat-knop (tijdens 'bezig met samenvatten') ----------
+$script:ffSym  = New-Object System.Windows.Media.FontFamily('Segoe UI Symbol')
+$script:ffMdl  = New-Object System.Windows.Media.FontFamily('Segoe MDL2 Assets')
+$script:brBusy = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E4A6B'))
+$script:spinRot = New-Object System.Windows.Media.RotateTransform
+$script:spinAnim = New-Object System.Windows.Media.Animation.DoubleAnimation
+$script:spinAnim.From = 0.0; $script:spinAnim.To = 360.0
+$script:spinAnim.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(900))
+$script:spinAnim.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+$script:spinOn = $false
+$__sumEl = $win.FindName('sumText')
+if ($__sumEl) { $__sumEl.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $__sumEl.RenderTransform = $script:spinRot }
+function Start-Spin { if (-not $script:spinOn) { $script:spinOn = $true; try { $script:spinRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $script:spinAnim) } catch {} } }
+function Stop-Spin  { if ($script:spinOn) { $script:spinOn = $false; try { $script:spinRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $null); $script:spinRot.Angle = 0 } catch {} } }
 $win.FindName('bTandem').Add_Click({ try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } })
 $win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'pause' } else { Bridge-PostCmd 'record' } })
 $win.FindName('bSum').Add_Click({ if ($script:tSplit) { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ('tandem openen fout: ' + $_.Exception.Message) } } else { Bridge-PostCmd 'summarize' } })
@@ -637,9 +651,9 @@ $timer.Add_Tick({
     # Tandem-status + dossier-view pollen (alleen als de balk zichtbaar is), ~elke 1,6 s
     $script:tTick++
     if ($isCgm -and ($script:tTick % 4 -eq 0)) {
-      $open = $false; $rec = $false; $hasSoep = $false; $split = $false
+      $open = $false; $rec = $false; $hasSoep = $false; $split = $false; $summ = $false
       $js = Bridge-Get '/status'
-      if ($js) { try { $s = $js | ConvertFrom-Json; $open = [bool]$s.tandemOpen; $rec = [bool]$s.recording; $hasSoep = [bool]$s.hasSoep; $split = [bool]$s.splitPending } catch {} }
+      if ($js) { try { $s = $js | ConvertFrom-Json; $open = [bool]$s.tandemOpen; $rec = [bool]$s.recording; $hasSoep = [bool]$s.hasSoep; $split = [bool]$s.splitPending; $summ = [bool]$s.summarizing } catch {} }
       $script:tOpen = $open; $script:tRecording = $rec
       $ctrls = $win.FindName('tandemControls')
       $cv = if ($open) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
@@ -649,12 +663,27 @@ $timer.Add_Tick({
       else { $rt.Text = ([string][char]0x25CF); $rb.Background = $script:brNorm }
       # Overnemen-pijltje groen zodra er een samenvatting klaarstaat, anders normaal.
       $ov = $win.FindName('bOver'); if ($ov) { $ov.Background = $(if ($hasSoep) { $script:brGreen } else { $script:brNorm }) }
-      # Samenvat-knop -> rood '?' zodra Tandem vraagt het verslag op te splitsen (klik = naar Tandem).
+      # Samenvat-knop: rood '?' bij opsplits-vraag (klik = naar Tandem), draaiend spinnertje
+      # terwijl Tandem het verslag schrijft, anders het normale samenvat-icoon.
       $script:tSplit = $split
       $stx = $win.FindName('sumText'); $bsm = $win.FindName('bSum')
       if ($stx -and $bsm) {
-        if ($split) { $stx.Text = '?'; $stx.FontWeight = 'Bold'; $bsm.Background = $script:brRec; $bsm.ToolTip = 'Tandem vraagt op te splitsen - klik om naar Tandem te gaan' }
-        else { $stx.Text = ([string][char]0x2630); $stx.FontWeight = 'Normal'; $bsm.Background = $script:brNorm; $bsm.ToolTip = 'Samenvatten' }
+        if ($split) {
+          Stop-Spin; $stx.FontFamily = $script:ffSym; $stx.Text = '?'; $stx.FontWeight = 'Bold'
+          $bsm.Background = $script:brRec; $bsm.IsEnabled = $true
+          $bsm.ToolTip = 'Tandem vraagt op te splitsen - klik om naar Tandem te gaan'
+        }
+        elseif ($summ) {
+          $stx.FontFamily = $script:ffMdl; $stx.Text = ([string][char]0xE117); $stx.FontWeight = 'Normal'
+          $bsm.Background = $script:brBusy; $bsm.IsEnabled = $false
+          $bsm.ToolTip = 'Bezig met samenvatten...'
+          Start-Spin
+        }
+        else {
+          Stop-Spin; $stx.FontFamily = $script:ffSym; $stx.Text = ([string][char]0x2630); $stx.FontWeight = 'Normal'
+          $bsm.Background = $script:brNorm; $bsm.IsEnabled = $true
+          $bsm.ToolTip = 'Samenvatten'
+        }
       }
 
       # Staat het dossier-web open? Dan doen de CGM-navigatieknoppen toch niets -> verbergen.

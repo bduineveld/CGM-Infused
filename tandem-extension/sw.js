@@ -19,6 +19,7 @@ let recording = false;
 let phase = "login";
 let hasSoep = false;
 let splitPending = false;
+let summarizing = false;
 let lastSoepSig = "";
 
 function postJSON(path, body) {
@@ -26,7 +27,7 @@ function postJSON(path, body) {
 }
 function pushState() {
   const open = ports.size > 0;
-  return postJSON("/state", { tandemOpen: open, recording: open && recording, phase: phase, hasSoep: open && hasSoep, splitPending: open && splitPending });
+  return postJSON("/state", { tandemOpen: open, recording: open && recording, phase: phase, hasSoep: open && hasSoep, splitPending: open && splitPending, summarizing: open && summarizing });
 }
 function forwardCmd(cmd) {
   ports.forEach(function (p) { try { p.postMessage({ type: "cmd", cmd: cmd }); } catch (e) {} });
@@ -43,6 +44,7 @@ chrome.runtime.onConnect.addListener(function (port) {
       if (msg.phase) phase = msg.phase;
       if (typeof msg.hasSoep === "boolean") hasSoep = msg.hasSoep;
       if (typeof msg.splitPending === "boolean") splitPending = msg.splitPending;
+      if (typeof msg.summarizing === "boolean") summarizing = msg.summarizing;
       if (msg.soep) {
         const s = msg.soep;
         const has = s.S || s.O || s.E || s.P;

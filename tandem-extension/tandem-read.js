@@ -125,12 +125,22 @@
 
   // Tandem "Dit verslag opsplitsen"-dialoog (meerdere onderwerpen in één consult).
   function splitDialog() {
-    return [].slice.call(document.querySelectorAll('[role="dialog"]')).find(function (d) {
-      return visible(d) && [].slice.call(d.querySelectorAll("h1, h2, h3")).some(function (h) {
-        return /opsplitsen/i.test(clean(h.textContent));
-      });
+    // role kan 'dialog' of 'alertdialog' zijn (base-ui); kop in h1/h2/h3, anders de hele dialoogtekst.
+    return [].slice.call(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).find(function (d) {
+      if (!visible(d)) return false;
+      var heads = [].slice.call(d.querySelectorAll("h1, h2, h3"));
+      if (heads.some(function (h) { return /opsplitsen/i.test(clean(h.textContent)); })) return true;
+      // vangnet: geen aparte kop, maar de dialoog gaat wel over opsplitsen
+      return /opsplits/i.test(clean(d.textContent));
     }) || null;
   }
+
+  // Tandem toont tijdens het schrijven van het verslag een knop met aria-busy="true"
+  // ("Verwerken..."); dat is het 'bezig met samenvatten'-signaal (idem Bricks Infused).
+  function anyBusy() {
+    return allButtons().some(function (b) { return b.getAttribute("aria-busy") === "true" && visible(b); });
+  }
+  var summarizeClickedAt = 0;  // moment van de laatste summarize-klik (voor de laad-feedback)
 
   // ---------- fase/opname afleiden ----------
   function detectState() {
@@ -142,7 +152,11 @@
     else if (rec) phase = "recording";
     else if (isPaused()) phase = "paused";
     else if (startButton()) phase = "ready";
-    return { soep: soep, recording: rec, phase: phase, hasSoep: has, splitPending: !!splitDialog() };
+    var sd = splitDialog();
+    // 'bezig met samenvatten': een knop staat aria-busy, of je hebt net op samenvatten geklikt,
+    // en er is nog geen verslag en geen opsplits-vraag.
+    var summarizing = (anyBusy() || (summarizeClickedAt && (Date.now() - summarizeClickedAt < 10000))) && !has && !sd;
+    return { soep: soep, recording: rec, phase: phase, hasSoep: has, splitPending: !!sd, summarizing: summarizing };
   }
 
   // Na 'summarize' toont Tandem soms een "Blijf opnemen voor een betere samenvatting"-venster
@@ -180,7 +194,7 @@
     if (cmd === "record") { b = startButton() || resumeButton(); }
     else if (cmd === "pause") { b = pauseButton(); }
     else if (cmd === "summarize") { b = summarizeButton(); }
-    if (b) { try { b.click(); } catch (e) {} if (cmd === "summarize") watchShortSummary(); console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }
+    if (b) { try { b.click(); } catch (e) {} if (cmd === "summarize") { summarizeClickedAt = Date.now(); watchShortSummary(); } console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }
     console.warn("[Tandem Infused] '" + cmd + "': knop niet gevonden (juiste fase? TandemInfused.debug()).");
     return false;
   }
@@ -220,7 +234,7 @@
     try {
       var st = detectState();
       // Status + (gewijzigd) SOEP naar de service worker; die POST't en ontdubbelt.
-      sendToSw({ type: "state", recording: st.recording, phase: st.phase, soep: st.soep, hasSoep: st.hasSoep, splitPending: st.splitPending });
+      sendToSw({ type: "state", recording: st.recording, phase: st.phase, soep: st.soep, hasSoep: st.hasSoep, splitPending: st.splitPending, summarizing: st.summarizing });
       window.TandemInfused.laatste = st.soep;
       var lens = "S:" + st.soep.S.length + " O:" + st.soep.O.length + " E:" + st.soep.E.length + " P:" + st.soep.P.length;
       setBadge("Tandem Infused - " + st.phase + (st.hasSoep ? "\nSOEP " + lens : "\n(nog geen SOEP)"));

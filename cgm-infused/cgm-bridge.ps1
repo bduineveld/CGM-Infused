@@ -30,6 +30,7 @@ $script:phase      = ''
 $script:stateTs    = [DateTime]::MinValue
 $script:hasSoepLive  = $false   # live uit Tandem (via extensie): staat er NU een samenvatting?
 $script:splitPending = $false   # Tandem vraagt het verslag op te splitsen
+$script:summarizing  = $false   # Tandem is bezig het verslag te schrijven (laad-feedback)
 # commando-wachtrij (snelbalk -> extensie)
 $script:cmds = New-Object System.Collections.ArrayList
 # ZorgDomein-relais (Mira <-> Zorgdomein Infused-extensie): linklijst + pending form
@@ -90,6 +91,7 @@ while ($true) {
         $script:phase      = [string]$st.phase
         $script:hasSoepLive  = [bool]$st.hasSoep
         $script:splitPending = [bool]$st.splitPending
+        $script:summarizing  = [bool]$st.summarizing
         $script:stateTs    = [DateTime]::UtcNow
       } catch { BLog ("state parse FOUT: " + $_.Exception.Message) }
       Write-Body $res '{"ok":true}'
@@ -106,6 +108,7 @@ while ($true) {
       Write-Body $res ('{"hasSoep":' + (JBool $has) + ',"ts":' + $script:ts +
         ',"tandemOpen":' + (JBool $open) + ',"recording":' + (JBool ($script:recording -and $open)) +
         ',"splitPending":' + (JBool ($script:splitPending -and $open)) +
+        ',"summarizing":' + (JBool ($script:summarizing -and $open)) +
         ',"phase":"' + ($script:phase -replace '"','') + '","stateAgeMs":' + $ageMs + '}')
     }
 
