@@ -249,6 +249,19 @@ function Tandem-Overnemen {
   $r = Invoke-Inject -WsUrl $ws -Expr $expr
   Log ("overnemen -> " + $r)
 }
+# Opsplits-'?': toont het nagebouwde opsplits-schermpje IN de SOEP (de injector haalt zelf
+# /split op en speelt de keuze terug via /splitaction). Lukt dat niet (geen dossier-target of
+# geen injector), val dan terug op het bestaande Tandem-tabblad naar voren brengen.
+function Tandem-Split {
+  $ws = Find-DossierWs
+  if ($ws) {
+    $expr = "(function(){try{if(window.MiraTandem&&window.MiraTandem.showSplitModal){window.MiraTandem.showSplitModal();return 'OK'}return 'NO_API'}catch(e){return 'ERR:'+e.message}})()"
+    $r = Invoke-Inject -WsUrl $ws -Expr $expr
+    Log ("split -> " + $r)
+    if ($r -match '^OK') { return }
+  } else { Log 'split: geen dossier-target' }
+  if ($script:tOpen) { Bridge-PostCmd 'focus' } else { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ('tandem openen fout: ' + $_.Exception.Message) } }
+}
 
 # ---------- Wachtkamer / uitloop (wachtkamer.dokterbart.nl) ----------
 # Zet je eigen uitloop op het wachtkamerscherm. Werkt zonder inloggen vanaf het praktijk-IP
@@ -582,7 +595,7 @@ function Start-Spin { if (-not $script:spinOn) { $script:spinOn = $true; try { $
 function Stop-Spin  { if ($script:spinOn) { $script:spinOn = $false; try { $script:spinRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $null); $script:spinRot.Angle = 0 } catch {} } }
 $win.FindName('bTandem').Add_Click({ if ($script:tOpen) { Bridge-PostCmd 'focus' } else { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } } })
 $win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'pause' } else { Bridge-PostCmd 'record' } })
-$win.FindName('bSum').Add_Click({ if ($script:tSplit) { if ($script:tOpen) { Bridge-PostCmd 'focus' } else { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ('tandem openen fout: ' + $_.Exception.Message) } } } else { Bridge-PostCmd 'summarize' } })
+$win.FindName('bSum').Add_Click({ if ($script:tSplit) { Tandem-Split } else { Bridge-PostCmd 'summarize' } })
 $win.FindName('bOver').Add_Click({ Tandem-Overnemen })
 
 # ---------- Uitloop-knoppen (niet-blokkerend) ----------

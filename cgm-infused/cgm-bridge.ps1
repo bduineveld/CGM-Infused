@@ -33,6 +33,9 @@ $script:splitPending = $false   # Tandem vraagt het verslag op te splitsen
 $script:summarizing  = $false   # Tandem is bezig het verslag te schrijven (laad-feedback)
 # commando-wachtrij (snelbalk -> extensie)
 $script:cmds = New-Object System.Collections.ArrayList
+# opsplits-relais (Tandem-extensie -> brug -> Mira-schermpje -> brug -> extensie)
+$script:splitModel  = 'null'   # laatst gemelde opsplits-voorstel
+$script:splitAction = 'null'   # keuze uit het Mira-schermpje (eenmalig door de extensie opgehaald)
 # ZorgDomein-relais (Mira <-> Zorgdomein Infused-extensie): linklijst + pending form
 $script:zdLinks = '[]'   # door de extensie gepushte keuzelijst (JSON-array)
 $script:zdOpen  = ''     # door Mira gezette pending-form (eenmalig door de extensie opgehaald)
@@ -123,6 +126,23 @@ while ($true) {
       $next = ''
       if ($script:cmds.Count -gt 0) { $next = [string]$script:cmds[0]; $script:cmds.RemoveAt(0) }
       Write-Body $res ('{"cmd":"' + ($next -replace '"','') + '"}')
+    }
+
+    # Opsplits-relais. De extensie POST't het voorstel (/split); Mira GET't het voor het
+    # nagebouwde schermpje. Mira POST't de keuze (/splitaction); de extensie GET't 'm eenmalig.
+    elseif ($path -eq '/split' -and $req.HttpMethod -eq 'POST') {
+      $script:splitModel = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/split' -and $req.HttpMethod -eq 'GET') { Write-Body $res $script:splitModel }
+    elseif ($path -eq '/splitaction' -and $req.HttpMethod -eq 'POST') {
+      $script:splitAction = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      BLog 'splitaction gezet'
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/splitaction' -and $req.HttpMethod -eq 'GET') {
+      $a = $script:splitAction; $script:splitAction = 'null'
+      Write-Body $res $a
     }
 
     # Keuzelijst met ZorgDomein-formulieren. De extensie POST't 'm, Mira GET't 'm voor de flyout.

@@ -2318,6 +2318,94 @@ window.MiraICPC={list:ICPC,
     document.body.appendChild(ov);
   }
 
+  // ---- Fase 2: Tandem "Dit verslag opsplitsen" nagebouwd in de SOEP ----
+  // De injector haalt het voorstel bij de brug (GET /split) en speelt de keuze terug
+  // (POST /splitaction); de service worker voert 'm in Tandem uit. Zelfde stijl als de
+  // overneem-modal (Shadow DOM, zodat CGM's CSS niets vervormt).
+  var SPLIT_CSS =
+    ".srow{display:flex;align-items:flex-end;gap:8px;padding:9px 0;border-bottom:1px solid #e7edf3}" +
+    ".srow:last-child{border-bottom:none}" +
+    ".srow .col{flex:1;display:flex;flex-direction:column;gap:4px}" +
+    ".srow label{color:#5a6b7b;font-size:12px}" +
+    ".srow input{height:38px;border:1px solid #cdd8e3;border-radius:6px;padding:6px 9px;font:13px system-ui,sans-serif;color:#1b2733;background:#f4f6f9}" +
+    ".srow input:focus{outline:none;border-color:#1c5285;box-shadow:0 0 0 2px rgba(28,82,133,.18)}" +
+    ".srow .del{flex:none;width:34px;height:34px;margin-bottom:2px;border:1px solid transparent;background:transparent;border-radius:7px;cursor:pointer;color:#8a4a4a;font-size:15px;display:inline-flex;align-items:center;justify-content:center}" +
+    ".srow .del:hover{background:#f6e9e9;border-color:#e6cccc}" +
+    ".foot .ghost{background:#eef2f6;border:1.5px solid #9bb0c6;color:#2c4868}" +
+    ".foot .ghost:hover{background:#e0e7ef}";
+
+  function splitEsc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function postSplitAction(obj) {
+    return fetch(BRIDGE + "/splitaction", { method: "POST", body: JSON.stringify(obj) }).catch(function () {});
+  }
+  function renderSplitModal(model) {
+    closeModal();
+    var items = (model && model.items ? model.items : []).map(function (it) { return { id: it.id, label: it.label || "" }; });
+    if (items.length < 2) { alert("Geen opsplits-voorstel beschikbaar."); return; }
+    var ov = document.createElement("div");
+    ov.id = "mira-tandem-modal";
+    var sh = ov.attachShadow ? ov.attachShadow({ mode: "open" }) : null;
+    var root = sh || ov;
+
+    function syncInputs() {
+      [].forEach.call(root.querySelectorAll(".srow input"), function (inp) {
+        var it = items.find(function (x) { return x.id === inp.getAttribute("data-id"); });
+        if (it) it.label = inp.value;
+      });
+    }
+    function draw() {
+      var canDel = items.length > 2;   // net als Tandem: niet onder 2 verslagen
+      var rows = items.map(function (it, i) {
+        return '<div class="srow" data-id="' + splitEsc(it.id) + '">' +
+          '<div class="col"><label>Verslag ' + (i + 1) + '</label>' +
+          '<input type="text" maxlength="50" data-id="' + splitEsc(it.id) + '" value="' + splitEsc(it.label) + '"></div>' +
+          (canDel ? '<button type="button" class="del" data-id="' + splitEsc(it.id) + '" title="Verwijderen" aria-label="Verwijderen">&#128465;</button>' : '') +
+          '</div>';
+      }).join("");
+      root.innerHTML = (sh ? "<style>" + MODAL_CSS + SPLIT_CSS + "</style>" : "") +
+        '<div class="overlay"><div class="box">' +
+        '<div class="head">Verslag opsplitsen</div>' +
+        '<div class="body"><p class="intro">Bekijk hoe Tandem het verslag opsplitst; pas de titels aan of verwijder een verslag, en bevestig.</p>' +
+        rows +
+        '<div class="foot"><button type="button" class="btn ghost" data-act="nosplit">Niet splitsen</button>' +
+        '<button type="button" class="btn cancel" data-act="cancel">Annuleren</button>' +
+        '<button type="button" class="btn ok" data-act="confirm">Bevestigen</button></div></div></div></div>';
+      [].forEach.call(root.querySelectorAll(".srow input"), function (inp) {
+        inp.addEventListener("input", function () {
+          var it = items.find(function (x) { return x.id === inp.getAttribute("data-id"); });
+          if (it) it.label = inp.value;
+        });
+      });
+      [].forEach.call(root.querySelectorAll(".del"), function (b) {
+        b.addEventListener("click", function () {
+          syncInputs();
+          var id = b.getAttribute("data-id");
+          items = items.filter(function (x) { return x.id !== id; });
+          draw();
+        });
+      });
+      var overlay = root.querySelector(".overlay");
+      if (overlay) overlay.addEventListener("click", function (e) { if (e.target === overlay) closeModal(); });
+      [].forEach.call(root.querySelectorAll(".foot button"), function (b) {
+        b.addEventListener("click", function () {
+          var act = b.getAttribute("data-act");
+          if (act === "cancel") { closeModal(); return; }
+          syncInputs();
+          postSplitAction({ action: act === "nosplit" ? "nosplit" : "confirm", items: items.map(function (x) { return { id: x.id, label: x.label }; }) });
+          closeModal();
+        });
+      });
+    }
+    draw();
+    document.body.appendChild(ov);
+  }
+  function showSplitModal() {
+    fetch(BRIDGE + "/split").then(function (r) { return r.json(); }).then(function (model) {
+      if (!model || !model.items || !model.items.length) { alert("Geen opsplits-voorstel beschikbaar.\n(Vraagt Tandem nu om het verslag op te splitsen?)"); return; }
+      renderSplitModal(model);
+    }).catch(function (e) { alert("Kan de Tandem-brug niet bereiken (" + (e && e.message || e) + ")."); });
+  }
+
   function overnemen() {
     fetchSoep().then(function (soep) {
       if (!hasText(soep)) { alert("Geen Tandem-verslag beschikbaar.\nStart/rond eerst een consult af in Tandem."); return; }
@@ -2340,7 +2428,7 @@ window.MiraICPC={list:ICPC,
   // toekomstige minimalistische Tandem-controlbalk (eerst een tandem-icoon,
   // daarna start/record/pauze/samenvat/overneem - zoals Bricks Infused) hem
   // kan aanroepen met window.MiraTandem.overnemen().
-  window.MiraTandem = { overnemen: overnemen, overnemenMet: overnemenMet, fillSoep: fillSoep, fetchSoep: fetchSoep, soepFields: soepFields };
+  window.MiraTandem = { overnemen: overnemen, overnemenMet: overnemenMet, fillSoep: fillSoep, fetchSoep: fetchSoep, soepFields: soepFields, showSplitModal: showSplitModal };
 })();
 /* 6) Smart phrases ($buik enz.) */
 /* Mira Infused - Smart phrases: typ een trigger (bv. $buik) + spatie/enter/tab in een

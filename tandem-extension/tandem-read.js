@@ -135,6 +135,58 @@
     }) || null;
   }
 
+  // ---------- opsplits-dialoog lezen & toepassen (fase 2: schermpje nagebouwd in Mira) ----------
+  // Elke rij in het "Tot"-blok: een <input id="split-note-{uuid}"> met de episode-titel, en
+  // (bij 3+ episodes) een <button aria-label="Verwijderen"> (prullenbak) in dezelfde rij.
+  function splitRows(dlg) {
+    if (!dlg) return [];
+    return [].slice.call(dlg.querySelectorAll('input[id^="split-note-"]')).map(function (inp) {
+      var row = inp.closest(".items-end") || inp.parentElement;
+      var del = row ? row.querySelector('button[aria-label="Verwijderen"]') : null;
+      var lab = dlg.querySelector('label[for="' + inp.id + '"]');
+      return { id: inp.id, input: inp, del: del, verslag: lab ? clean(lab.textContent) : "" };
+    });
+  }
+  function readSplitModel(dlg) {
+    dlg = dlg || splitDialog();
+    if (!dlg) return null;
+    var rows = splitRows(dlg);
+    if (!rows.length) return null;
+    return { items: rows.map(function (r) { return { id: r.id, label: r.input.value || "", verslag: r.verslag }; }) };
+  }
+  // React-gestuurde input: via de native value-setter zodat de wijziging wordt opgepikt.
+  function setInputValue(el, v) {
+    try {
+      var d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      if (d && d.set) d.set.call(el, v); else el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    } catch (e) {}
+  }
+  // payload = { action:"confirm"|"nosplit", items:[{id,label}] }. Verwijder eerst de rijen die
+  // niet behouden worden (klik hun prullenbak), zet daarna de titels, klik dan de actieknop.
+  function applySplit(payload) {
+    try {
+      if (!payload) return;
+      var action = payload.action, items = payload.items || [], keep = {};
+      items.forEach(function (it) { keep[it.id] = (it.label != null ? it.label : ""); });
+      var dlg = splitDialog();
+      if (!dlg) { console.warn("[Tandem Infused] splitapply: geen opsplits-dialoog"); return; }
+      splitRows(dlg).forEach(function (r) { if (!(r.id in keep) && r.del) { try { r.del.click(); } catch (e) {} } });
+      setTimeout(function () {
+        var d2 = splitDialog(); if (!d2) return;
+        splitRows(d2).forEach(function (r) { if (r.id in keep) setInputValue(r.input, keep[r.id]); });
+        setTimeout(function () {
+          var d3 = splitDialog(); if (!d3) return;
+          var re = action === "nosplit" ? /genereren zonder splitsen/i : /^bevestigen$/i;
+          var btn = [].slice.call(d3.querySelectorAll('button, [role="button"]')).find(function (b) { return re.test(clean(b.innerText)); });
+          if (btn) { try { btn.click(); } catch (e) {} console.log("[Tandem Infused] splitapply ->", action); }
+          else console.warn("[Tandem Infused] splitapply: actieknop niet gevonden (" + action + ")");
+        }, 200);
+      }, 200);
+    } catch (e) { console.error("[Tandem Infused] splitapply fout", e); }
+  }
+
   var summarizeClickedAt = 0;  // moment van de laatste summarize-klik (voor de laad-feedback)
   var SUM_MAX = 120000;        // na zoveel ms zonder verslag de 'bezig'-stand toch loslaten (fail-safe)
 
@@ -155,7 +207,7 @@
     // continu op 'bezig' omdat Tandem ook buiten het samenvatten een knop op aria-busy zet).
     if (has || sd) summarizeClickedAt = 0;
     var summarizing = summarizeClickedAt > 0 && (Date.now() - summarizeClickedAt < SUM_MAX) && !has && !sd;
-    return { soep: soep, recording: rec, phase: phase, hasSoep: has, splitPending: !!sd, summarizing: summarizing };
+    return { soep: soep, recording: rec, phase: phase, hasSoep: has, splitPending: !!sd, summarizing: summarizing, split: sd ? readSplitModel(sd) : null };
   }
 
   // Na 'summarize' toont Tandem soms een "Blijf opnemen voor een betere samenvatting"-venster
@@ -205,7 +257,7 @@
   function connect() {
     try {
       port = chrome.runtime.connect({ name: "tandem" });
-      port.onMessage.addListener(function (msg) { if (msg && msg.type === "cmd") run(msg.cmd); });
+      port.onMessage.addListener(function (msg) { if (!msg || msg.type !== "cmd") return; if (msg.cmd === "splitapply") applySplit(msg.payload); else run(msg.cmd); });
       port.onDisconnect.addListener(function () { port = null; setTimeout(connect, 1500); });
     } catch (e) { port = null; }
   }
@@ -233,7 +285,7 @@
     try {
       var st = detectState();
       // Status + (gewijzigd) SOEP naar de service worker; die POST't en ontdubbelt.
-      sendToSw({ type: "state", recording: st.recording, phase: st.phase, soep: st.soep, hasSoep: st.hasSoep, splitPending: st.splitPending, summarizing: st.summarizing });
+      sendToSw({ type: "state", recording: st.recording, phase: st.phase, soep: st.soep, hasSoep: st.hasSoep, splitPending: st.splitPending, summarizing: st.summarizing, split: st.split });
       window.TandemInfused.laatste = st.soep;
       var lens = "S:" + st.soep.S.length + " O:" + st.soep.O.length + " E:" + st.soep.E.length + " P:" + st.soep.P.length;
       setBadge("Tandem Infused - " + st.phase + (st.hasSoep ? "\nSOEP " + lens : "\n(nog geen SOEP)"));

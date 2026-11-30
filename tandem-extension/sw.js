@@ -21,6 +21,8 @@ let hasSoep = false;
 let splitPending = false;
 let summarizing = false;
 let lastSoepSig = "";
+let splitModel = null;     // laatst gemelde opsplits-voorstel uit Tandem
+let lastSplitSig = "";
 
 function postJSON(path, body) {
   return fetch(BRIDGE + path, { method: "POST", body: JSON.stringify(body) }).catch(function () {});
@@ -57,6 +59,12 @@ chrome.runtime.onConnect.addListener(function (port) {
       if (typeof msg.hasSoep === "boolean") hasSoep = msg.hasSoep;
       if (typeof msg.splitPending === "boolean") splitPending = msg.splitPending;
       if (typeof msg.summarizing === "boolean") summarizing = msg.summarizing;
+      // Opsplits-voorstel: alleen bij wijziging naar de brug (GET /split voedt het Mira-schermpje).
+      if ("split" in msg) {
+        splitModel = msg.split || null;
+        const sig = JSON.stringify(splitModel);
+        if (sig !== lastSplitSig) { lastSplitSig = sig; postJSON("/split", splitModel); }
+      }
       if (msg.soep) {
         const s = msg.soep;
         const has = s.S || s.O || s.E || s.P;
@@ -79,6 +87,9 @@ async function tick() {
   try {
     const j = await fetch(BRIDGE + "/cmd").then(function (r) { return r.json(); });
     if (j && j.cmd) { if (j.cmd === "focus") focusTandem(); else forwardCmd(j.cmd); }
+    // Opsplits-actie uit het Mira-schermpje (eenmalig): stuur als 'splitapply' naar Tandem.
+    const sa = await fetch(BRIDGE + "/splitaction").then(function (r) { return r.json(); }).catch(function () { return null; });
+    if (sa && sa.action) ports.forEach(function (p) { try { p.postMessage({ type: "cmd", cmd: "splitapply", payload: sa }); } catch (e) {} });
   } catch (e) {}
 }
 
