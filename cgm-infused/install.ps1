@@ -5,7 +5,7 @@ param([switch]$Uninstall,[switch]$NoLaunch,[switch]$Silent)
 # -Silent : geen wizard (headless installeren, of verwijderen vanuit 'Apps').
 $ErrorActionPreference = 'Stop'
 $appName = 'CGM Infused'
-$appVersion = '1.4.12'
+$appVersion = '1.4.13'
 $dst = Join-Path $env:LOCALAPPDATA 'CGMInfused'
 $snelbalkPs1 = Join-Path $dst 'snelbalk.ps1'
 $injectorPs1 = Join-Path $dst 'mira-infused-injector.ps1'
