@@ -28,6 +28,8 @@ $script:tandemOpen = $false
 $script:recording  = $false
 $script:phase      = ''
 $script:stateTs    = [DateTime]::MinValue
+$script:hasSoepLive  = $false   # live uit Tandem (via extensie): staat er NU een samenvatting?
+$script:splitPending = $false   # Tandem vraagt het verslag op te splitsen
 # commando-wachtrij (snelbalk -> extensie)
 $script:cmds = New-Object System.Collections.ArrayList
 # ZorgDomein-relais (Mira <-> Zorgdomein Infused-extensie): linklijst + pending form
@@ -86,19 +88,24 @@ while ($true) {
         $script:tandemOpen = [bool]$st.tandemOpen
         $script:recording  = [bool]$st.recording
         $script:phase      = [string]$st.phase
+        $script:hasSoepLive  = [bool]$st.hasSoep
+        $script:splitPending = [bool]$st.splitPending
         $script:stateTs    = [DateTime]::UtcNow
       } catch { BLog ("state parse FOUT: " + $_.Exception.Message) }
       Write-Body $res '{"ok":true}'
     }
     elseif ($path -eq '/status' -and $req.HttpMethod -eq 'GET') {
-      $has = if ($script:soep -match '"[SOEP]":"[^"]') { $true } else { $false }
       $ageMs = if ($script:stateTs -eq [DateTime]::MinValue) { 999999 } else { [int]([DateTime]::UtcNow - $script:stateTs).TotalMilliseconds }
       # De service worker meldt tandemOpen:false meteen als het tabblad sluit, dus 'open'
       # volgt vooral $tandemOpen. De verouderingsgrens (90 s) is enkel een vangnet voor een
       # gecrashte worker; hij is ruim omdat het hartslag-alarm maar elke 30 s hoeft te vuren.
       $open = $script:tandemOpen -and ($ageMs -lt 90000)
+      # hasSoep komt LIVE uit Tandem (via de extensie), niet uit het gecachete /soep: zo blijft
+      # het overnemen-pijltje niet groen zodra je een nieuw gesprek start.
+      $has = $script:hasSoepLive -and $open
       Write-Body $res ('{"hasSoep":' + (JBool $has) + ',"ts":' + $script:ts +
         ',"tandemOpen":' + (JBool $open) + ',"recording":' + (JBool ($script:recording -and $open)) +
+        ',"splitPending":' + (JBool ($script:splitPending -and $open)) +
         ',"phase":"' + ($script:phase -replace '"','') + '","stateAgeMs":' + $ageMs + '}')
     }
 

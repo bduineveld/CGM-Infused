@@ -511,7 +511,7 @@ function Check-UpdateAsync {
       </Button>
       <StackPanel x:Name="tandemControls" Orientation="Horizontal" Visibility="Collapsed">
         <Button x:Name="bRec" ToolTip="Opnemen / pauze" Padding="8,5"><TextBlock x:Name="recText" FontFamily="Segoe UI Symbol" Text="&#x25CF;" FontSize="14" VerticalAlignment="Center"/></Button>
-        <Button x:Name="bSum" ToolTip="Samenvatten" Padding="8,5"><TextBlock FontFamily="Segoe UI Symbol" Text="&#x2630;" FontSize="14" VerticalAlignment="Center"/></Button>
+        <Button x:Name="bSum" ToolTip="Samenvatten" Padding="8,5"><TextBlock x:Name="sumText" FontFamily="Segoe UI Symbol" Text="&#x2630;" FontSize="14" VerticalAlignment="Center"/></Button>
         <Button x:Name="bOver" ToolTip="Overnemen in dossier" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE896;" FontSize="14" VerticalAlignment="Center"/></Button>
       </StackPanel>
       <!-- Uitloop (wachtkamer): klokje toont de stand; klik klapt de keuzes uit -->
@@ -562,13 +562,13 @@ $win.FindName('bRecept').Add_Click({  Navigate 'recept' })
 $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 
 # ---------- Tandem-knoppen ----------
-$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null; $script:updTick = 0
+$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null; $script:updTick = 0; $script:tSplit = $false
 $script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
 $script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
 $script:brGreen = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E7D32'))
 $win.FindName('bTandem').Add_Click({ try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } })
 $win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'pause' } else { Bridge-PostCmd 'record' } })
-$win.FindName('bSum').Add_Click({ Bridge-PostCmd 'summarize' })
+$win.FindName('bSum').Add_Click({ if ($script:tSplit) { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ('tandem openen fout: ' + $_.Exception.Message) } } else { Bridge-PostCmd 'summarize' } })
 $win.FindName('bOver').Add_Click({ Tandem-Overnemen })
 
 # ---------- Uitloop-knoppen (niet-blokkerend) ----------
@@ -637,9 +637,9 @@ $timer.Add_Tick({
     # Tandem-status + dossier-view pollen (alleen als de balk zichtbaar is), ~elke 1,6 s
     $script:tTick++
     if ($isCgm -and ($script:tTick % 4 -eq 0)) {
-      $open = $false; $rec = $false; $hasSoep = $false
+      $open = $false; $rec = $false; $hasSoep = $false; $split = $false
       $js = Bridge-Get '/status'
-      if ($js) { try { $s = $js | ConvertFrom-Json; $open = [bool]$s.tandemOpen; $rec = [bool]$s.recording; $hasSoep = [bool]$s.hasSoep } catch {} }
+      if ($js) { try { $s = $js | ConvertFrom-Json; $open = [bool]$s.tandemOpen; $rec = [bool]$s.recording; $hasSoep = [bool]$s.hasSoep; $split = [bool]$s.splitPending } catch {} }
       $script:tOpen = $open; $script:tRecording = $rec
       $ctrls = $win.FindName('tandemControls')
       $cv = if ($open) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
@@ -649,6 +649,13 @@ $timer.Add_Tick({
       else { $rt.Text = ([string][char]0x25CF); $rb.Background = $script:brNorm }
       # Overnemen-pijltje groen zodra er een samenvatting klaarstaat, anders normaal.
       $ov = $win.FindName('bOver'); if ($ov) { $ov.Background = $(if ($hasSoep) { $script:brGreen } else { $script:brNorm }) }
+      # Samenvat-knop -> rood '?' zodra Tandem vraagt het verslag op te splitsen (klik = naar Tandem).
+      $script:tSplit = $split
+      $stx = $win.FindName('sumText'); $bsm = $win.FindName('bSum')
+      if ($stx -and $bsm) {
+        if ($split) { $stx.Text = '?'; $stx.FontWeight = 'Bold'; $bsm.Background = $script:brRec; $bsm.ToolTip = 'Tandem vraagt op te splitsen - klik om naar Tandem te gaan' }
+        else { $stx.Text = ([string][char]0x2630); $stx.FontWeight = 'Normal'; $bsm.Background = $script:brNorm; $bsm.ToolTip = 'Samenvatten' }
+      }
 
       # Staat het dossier-web open? Dan doen de CGM-navigatieknoppen toch niets -> verbergen.
       $dossier = Test-DossierOpen

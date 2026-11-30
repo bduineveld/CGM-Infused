@@ -123,6 +123,15 @@
       && /gepauzeerd|pauze/i.test(document.body ? document.body.innerText : "");
   }
 
+  // Tandem "Dit verslag opsplitsen"-dialoog (meerdere onderwerpen in één consult).
+  function splitDialog() {
+    return [].slice.call(document.querySelectorAll('[role="dialog"]')).find(function (d) {
+      return visible(d) && [].slice.call(d.querySelectorAll("h1, h2, h3")).some(function (h) {
+        return /opsplitsen/i.test(clean(h.textContent));
+      });
+    }) || null;
+  }
+
   // ---------- fase/opname afleiden ----------
   function detectState() {
     var soep = readSoep();
@@ -133,7 +142,7 @@
     else if (rec) phase = "recording";
     else if (isPaused()) phase = "paused";
     else if (startButton()) phase = "ready";
-    return { soep: soep, recording: rec, phase: phase, hasSoep: has };
+    return { soep: soep, recording: rec, phase: phase, hasSoep: has, splitPending: !!splitDialog() };
   }
 
   // Na 'summarize' toont Tandem soms een "Blijf opnemen voor een betere samenvatting"-venster
@@ -211,7 +220,7 @@
     try {
       var st = detectState();
       // Status + (gewijzigd) SOEP naar de service worker; die POST't en ontdubbelt.
-      sendToSw({ type: "state", recording: st.recording, phase: st.phase, soep: st.soep });
+      sendToSw({ type: "state", recording: st.recording, phase: st.phase, soep: st.soep, hasSoep: st.hasSoep, splitPending: st.splitPending });
       window.TandemInfused.laatste = st.soep;
       var lens = "S:" + st.soep.S.length + " O:" + st.soep.O.length + " E:" + st.soep.E.length + " P:" + st.soep.P.length;
       setBadge("Tandem Infused - " + st.phase + (st.hasSoep ? "\nSOEP " + lens : "\n(nog geen SOEP)"));
