@@ -1,5 +1,5 @@
-CGM INFUSED  —  versie 1.4.9
-============================
+CGM INFUSED  —  versie 1.4.10
+=============================
 
 Verbeteringen aan CGM / Mira, in een pakket. ONOFFICIEEL en GEEN product van
 CGM: gebruik op EIGEN RISICO. Er worden geen CGM-programmabestanden gewijzigd
