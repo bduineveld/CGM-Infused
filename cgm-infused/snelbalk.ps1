@@ -565,6 +565,7 @@ $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 $script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null; $script:updTick = 0
 $script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
 $script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
+$script:brGreen = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E7D32'))
 $win.FindName('bTandem').Add_Click({ try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } })
 $win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'pause' } else { Bridge-PostCmd 'record' } })
 $win.FindName('bSum').Add_Click({ Bridge-PostCmd 'summarize' })
@@ -636,9 +637,9 @@ $timer.Add_Tick({
     # Tandem-status + dossier-view pollen (alleen als de balk zichtbaar is), ~elke 1,6 s
     $script:tTick++
     if ($isCgm -and ($script:tTick % 4 -eq 0)) {
-      $open = $false; $rec = $false
+      $open = $false; $rec = $false; $hasSoep = $false
       $js = Bridge-Get '/status'
-      if ($js) { try { $s = $js | ConvertFrom-Json; $open = [bool]$s.tandemOpen; $rec = [bool]$s.recording } catch {} }
+      if ($js) { try { $s = $js | ConvertFrom-Json; $open = [bool]$s.tandemOpen; $rec = [bool]$s.recording; $hasSoep = [bool]$s.hasSoep } catch {} }
       $script:tOpen = $open; $script:tRecording = $rec
       $ctrls = $win.FindName('tandemControls')
       $cv = if ($open) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
@@ -646,6 +647,8 @@ $timer.Add_Tick({
       $rt = $win.FindName('recText'); $rb = $win.FindName('bRec')
       if ($rec) { $rt.Text = ([char]0x275A + [string][char]0x275A); $rb.Background = $script:brRec }
       else { $rt.Text = ([string][char]0x25CF); $rb.Background = $script:brNorm }
+      # Overnemen-pijltje groen zodra er een samenvatting klaarstaat, anders normaal.
+      $ov = $win.FindName('bOver'); if ($ov) { $ov.Background = $(if ($hasSoep) { $script:brGreen } else { $script:brNorm }) }
 
       # Staat het dossier-web open? Dan doen de CGM-navigatieknoppen toch niets -> verbergen.
       $dossier = Test-DossierOpen
