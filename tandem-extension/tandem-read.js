@@ -135,12 +135,8 @@
     }) || null;
   }
 
-  // Tandem toont tijdens het schrijven van het verslag een knop met aria-busy="true"
-  // ("Verwerken..."); dat is het 'bezig met samenvatten'-signaal (idem Bricks Infused).
-  function anyBusy() {
-    return allButtons().some(function (b) { return b.getAttribute("aria-busy") === "true" && visible(b); });
-  }
   var summarizeClickedAt = 0;  // moment van de laatste summarize-klik (voor de laad-feedback)
+  var SUM_MAX = 120000;        // na zoveel ms zonder verslag de 'bezig'-stand toch loslaten (fail-safe)
 
   // ---------- fase/opname afleiden ----------
   function detectState() {
@@ -153,9 +149,12 @@
     else if (isPaused()) phase = "paused";
     else if (startButton()) phase = "ready";
     var sd = splitDialog();
-    // 'bezig met samenvatten': een knop staat aria-busy, of je hebt net op samenvatten geklikt,
-    // en er is nog geen verslag en geen opsplits-vraag.
-    var summarizing = (anyBusy() || (summarizeClickedAt && (Date.now() - summarizeClickedAt < 10000))) && !has && !sd;
+    // 'bezig met samenvatten' is strikt gekoppeld aan JOUW klik op Samenvatten: zodra het
+    // verslag er is (has), de opsplits-vraag komt (sd), of je weer opneemt, is het klaar; en
+    // na SUM_MAX laten we het sowieso los. GEEN brede aria-busy-scan meer (die hield de balk
+    // continu op 'bezig' omdat Tandem ook buiten het samenvatten een knop op aria-busy zet).
+    if (has || sd) summarizeClickedAt = 0;
+    var summarizing = summarizeClickedAt > 0 && (Date.now() - summarizeClickedAt < SUM_MAX) && !has && !sd;
     return { soep: soep, recording: rec, phase: phase, hasSoep: has, splitPending: !!sd, summarizing: summarizing };
   }
 
@@ -191,7 +190,7 @@
   // ---------- commando's uitvoeren (Bricks-selectors) ----------
   function run(cmd) {
     var b = null;
-    if (cmd === "record") { b = startButton() || resumeButton(); }
+    if (cmd === "record") { summarizeClickedAt = 0; b = startButton() || resumeButton(); }
     else if (cmd === "pause") { b = pauseButton(); }
     else if (cmd === "summarize") { b = summarizeButton(); }
     if (b) { try { b.click(); } catch (e) {} if (cmd === "summarize") { summarizeClickedAt = Date.now(); watchShortSummary(); } console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }
