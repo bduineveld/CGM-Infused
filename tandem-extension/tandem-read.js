@@ -136,13 +136,42 @@
     return { soep: soep, recording: rec, phase: phase, hasSoep: has };
   }
 
+  // Na 'summarize' toont Tandem soms een "Blijf opnemen voor een betere samenvatting"-venster
+  // (de opname liep op de achtergrond kort). Bart wil dan altijd dóór: klik 'Stoppen en
+  // samenvatting genereren'. We zoeken het alertdialog op kop-tekst en klikken de tertiaire knop.
+  function shortSummaryDialog() {
+    return [].slice.call(document.querySelectorAll('[role="alertdialog"]')).find(function (d) {
+      return /Blijf opnemen voor een betere samenvatting/i.test(clean(d.textContent));
+    }) || null;
+  }
+  function confirmShortSummary() {
+    var dlg = shortSummaryDialog();
+    if (!dlg) return false;
+    var btn = [].slice.call(dlg.querySelectorAll('button, [role="button"]')).find(function (b) {
+      return /^Stoppen en samenvatting genereren$/i.test(clean(b.innerText))
+        || /^Stoppen en samenvatting genereren$/i.test(clean(b.getAttribute("aria-label")));
+    });
+    if (!btn) return false;
+    try { btn.click(); } catch (e) {}
+    console.log("[Tandem Infused] korte-opname-venster -> 'Stoppen en samenvatting genereren'");
+    return true;
+  }
+  // Het venster kan iets later verschijnen (achtergrond-tab): ~9 s pollen en dan klikken.
+  function watchShortSummary() {
+    var tries = 0;
+    var iv = setInterval(function () {
+      tries++;
+      if (confirmShortSummary() || tries >= 30) clearInterval(iv);
+    }, 300);
+  }
+
   // ---------- commando's uitvoeren (Bricks-selectors) ----------
   function run(cmd) {
     var b = null;
     if (cmd === "record") { b = startButton() || resumeButton(); }
     else if (cmd === "pause") { b = pauseButton(); }
     else if (cmd === "summarize") { b = summarizeButton(); }
-    if (b) { try { b.click(); } catch (e) {} console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }
+    if (b) { try { b.click(); } catch (e) {} if (cmd === "summarize") watchShortSummary(); console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }
     console.warn("[Tandem Infused] '" + cmd + "': knop niet gevonden (juiste fase? TandemInfused.debug()).");
     return false;
   }
@@ -198,6 +227,7 @@
     readSoep: readSoep,
     detectState: detectState,
     run: run,
+    confirmShortSummary: confirmShortSummary,
     debug: function () {
       var rows = allButtons().filter(visible).map(function (b) { return clean(label(b)).slice(0, 60); }).filter(Boolean);
       console.log("[Tandem Infused] zichtbare knoppen:", rows);
