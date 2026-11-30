@@ -580,9 +580,9 @@ $__sumEl = $win.FindName('sumText')
 if ($__sumEl) { $__sumEl.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $__sumEl.RenderTransform = $script:spinRot }
 function Start-Spin { if (-not $script:spinOn) { $script:spinOn = $true; try { $script:spinRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $script:spinAnim) } catch {} } }
 function Stop-Spin  { if ($script:spinOn) { $script:spinOn = $false; try { $script:spinRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $null); $script:spinRot.Angle = 0 } catch {} } }
-$win.FindName('bTandem').Add_Click({ try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } })
+$win.FindName('bTandem').Add_Click({ if ($script:tOpen) { Bridge-PostCmd 'focus' } else { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } } })
 $win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'pause' } else { Bridge-PostCmd 'record' } })
-$win.FindName('bSum').Add_Click({ if ($script:tSplit) { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ('tandem openen fout: ' + $_.Exception.Message) } } else { Bridge-PostCmd 'summarize' } })
+$win.FindName('bSum').Add_Click({ if ($script:tSplit) { if ($script:tOpen) { Bridge-PostCmd 'focus' } else { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ('tandem openen fout: ' + $_.Exception.Message) } } } else { Bridge-PostCmd 'summarize' } })
 $win.FindName('bOver').Add_Click({ Tandem-Overnemen })
 
 # ---------- Uitloop-knoppen (niet-blokkerend) ----------

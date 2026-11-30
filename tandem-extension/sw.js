@@ -32,6 +32,18 @@ function pushState() {
 function forwardCmd(cmd) {
   ports.forEach(function (p) { try { p.postMessage({ type: "cmd", cmd: cmd }); } catch (e) {} });
 }
+// 'focus': breng het BESTAANDE Tandem-tabblad naar voren (i.p.v. een nieuw venster openen).
+// We gebruiken de tab/venster-id van de verbonden poort (content-script = sender).
+function focusTandem() {
+  ports.forEach(function (p) {
+    try {
+      var t = p.sender && p.sender.tab;
+      if (!t) return;
+      if (t.windowId != null) chrome.windows.update(t.windowId, { focused: true }, function () { void chrome.runtime.lastError; });
+      chrome.tabs.update(t.id, { active: true }, function () { void chrome.runtime.lastError; });
+    } catch (e) {}
+  });
+}
 
 chrome.runtime.onConnect.addListener(function (port) {
   if (port.name !== "tandem") return;
@@ -66,7 +78,7 @@ async function tick() {
   pushState();
   try {
     const j = await fetch(BRIDGE + "/cmd").then(function (r) { return r.json(); });
-    if (j && j.cmd) forwardCmd(j.cmd);
+    if (j && j.cmd) { if (j.cmd === "focus") focusTandem(); else forwardCmd(j.cmd); }
   } catch (e) {}
 }
 
