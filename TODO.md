@@ -27,6 +27,9 @@ De injector logt nu naar `%LOCALAPPDATA%\CGMInfused\injector.log`: statuswijzigi
 - [ ] Hernoem "NAW etiket eenvoudig" → **"Adresetiket"**, met tooltip: alleen naam en adres.
 - [ ] Hernoem "NAW etiket uitgebreid" → **"Patiëntetiket"**, met tooltip: naam, adres, BSN, geboortedatum, verzekering.
 
+### Tandem (overnemen)
+- [ ] **Episode-kiezer bij 'overnemen'.** Nu neemt de overnemen-knop alleen de EERSTE episode over; bij meerdere episodes (opgesplitst consult) moet de rest nog handmatig. Wens: bij het overnemen een uitklapmenuutje/keuzelijst tonen waarin je aanvinkt welke episode(s) je overneemt. Vergt: (a) in tandem-read.js de meerdere SOEP-blokken per episode los uitlezen (nu pakt readSoep() alleen het eerste blok per S/O/E/P); (b) een kleine kiezer in de injector (zoals de opsplits-modal) die de gekozen episode(s) teruggeeft; (c) overnemenMet per gekozen episode. Eerst de meer-episodes-DOM live in Tandem bekijken (TandemInfused.debug + de notities-structuur) voordat we bouwen.
+
 ### Dossier (injectie)
 - [ ] ICPC-codes: ook de .00-codes moeten in de lijst staan en kiesbaar zijn.
 - [ ] Voeg links een snelkoppeling **"Brieven + gescand"** toe die F6 Documenten nabootst, zowel bij Favorieten als onder het tabblad "Dossier".
