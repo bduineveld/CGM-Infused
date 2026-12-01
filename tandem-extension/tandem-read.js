@@ -189,16 +189,19 @@
 
   var summarizeClickedAt = 0;  // moment van de laatste summarize-klik (voor de laad-feedback)
   var SUM_MAX = 120000;        // na zoveel ms zonder verslag de 'bezig'-stand toch loslaten (fail-safe)
+  var armed = false;           // opname bezig/geweest: 'overnemen' onderdrukken tot er een VERSE samenvatting staat
+  var baselineSoepSig = "";    // SOEP-signatuur toen de opname begon = de 'oude' inhoud die NIET overgenomen mag worden
 
   // ---------- fase/opname afleiden ----------
   function detectState() {
     var soep = readSoep();
     var has = hasText(soep);
     var rec = isRecording();
+    var paused = isPaused();
     var phase = "login";
     if (has) phase = "notes";
     else if (rec) phase = "recording";
-    else if (isPaused()) phase = "paused";
+    else if (paused) phase = "paused";
     else if (startButton()) phase = "ready";
     var sd = splitDialog();
     // 'bezig met samenvatten' is strikt gekoppeld aan JOUW klik op Samenvatten: zodra het
@@ -207,7 +210,16 @@
     // continu op 'bezig' omdat Tandem ook buiten het samenvatten een knop op aria-busy zet).
     if (has || sd) summarizeClickedAt = 0;
     var summarizing = summarizeClickedAt > 0 && (Date.now() - summarizeClickedAt < SUM_MAX) && !has && !sd;
-    return { soep: soep, recording: rec, phase: phase, hasSoep: has, splitPending: !!sd, summarizing: summarizing, split: sd ? readSplitModel(sd) : null };
+    // --- overnemen-veiligheid ---
+    // Zodra je opneemt (of pauzeert) is elke zichtbare SOEP nog van het VORIGE consult (Tandem laat
+    // die staan tot het nieuwe verslag klaar is). Leg die 'oude' inhoud vast en onderdruk 'overnemen'.
+    // Pas weer vrijgeven als er een samenvatting staat die AFWIJKT van de oude EN je niet meer opneemt.
+    // Zo kun je nooit per ongeluk het vorige consult in het nieuwe dossier overnemen ('te snel drukken').
+    var sig = JSON.stringify(soep);
+    if ((rec || paused) && !armed) { armed = true; baselineSoepSig = sig; }
+    if (armed && has && !rec && sig !== baselineSoepSig) armed = false;
+    var exposeHas = (!armed) && has && !rec;
+    return { soep: soep, recording: rec, phase: phase, hasSoep: exposeHas, splitPending: !!sd, summarizing: summarizing, split: sd ? readSplitModel(sd) : null };
   }
 
   // Na 'summarize' toont Tandem soms een "Blijf opnemen voor een betere samenvatting"-venster
@@ -242,7 +254,7 @@
   // ---------- commando's uitvoeren (Bricks-selectors) ----------
   function run(cmd) {
     var b = null;
-    if (cmd === "record") { summarizeClickedAt = 0; b = startButton() || resumeButton(); }
+    if (cmd === "record") { summarizeClickedAt = 0; armed = true; baselineSoepSig = JSON.stringify(readSoep()); b = startButton() || resumeButton(); }
     else if (cmd === "pause") { b = pauseButton(); }
     else if (cmd === "summarize") { b = summarizeButton(); }
     if (b) { try { b.click(); } catch (e) {} if (cmd === "summarize") { summarizeClickedAt = Date.now(); watchShortSummary(); } console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }

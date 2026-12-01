@@ -241,6 +241,9 @@ function Test-DossierOpen {
   return $false
 }
 function Tandem-Overnemen {
+  # Veiligheid: alleen overnemen als er NU een verse samenvatting klaarstaat (pijltje zichtbaar/groen).
+  # Zo neem je nooit het vorige consult over doordat de knop nog van een eerdere patient 'aan' stond.
+  if (-not $script:tHasSoep) { Log 'overnemen: geen verse samenvatting - genegeerd'; return }
   $soep = Bridge-Get '/soep'
   if (-not $soep) { Log 'overnemen: brug onbereikbaar'; return }
   $ws = Find-DossierWs
@@ -575,7 +578,7 @@ $win.FindName('bRecept').Add_Click({  Navigate 'recept' })
 $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 
 # ---------- Tandem-knoppen ----------
-$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null; $script:updTick = 0; $script:tSplit = $false
+$script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null; $script:updTick = 0; $script:tSplit = $false; $script:tHasSoep = $false
 $script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
 $script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
 $script:brGreen = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E7D32'))
@@ -674,8 +677,14 @@ $timer.Add_Tick({
       $rt = $win.FindName('recText'); $rb = $win.FindName('bRec')
       if ($rec) { $rt.Text = ([char]0x275A + [string][char]0x275A); $rb.Background = $script:brRec }
       else { $rt.Text = ([string][char]0x25CF); $rb.Background = $script:brNorm }
-      # Overnemen-pijltje groen zodra er een samenvatting klaarstaat, anders normaal.
-      $ov = $win.FindName('bOver'); if ($ov) { $ov.Background = $(if ($hasSoep) { $script:brGreen } else { $script:brNorm }) }
+      # Overnemen-pijltje: VERDWIJNT zolang er geen verse samenvatting staat en verschijnt (groen)
+      # pas als Tandem er klaar voor is. Zo kun je nooit per ongeluk het vorige consult overnemen.
+      $script:tHasSoep = $hasSoep
+      $ov = $win.FindName('bOver')
+      if ($ov) {
+        $ov.Visibility = $(if ($hasSoep) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed })
+        if ($hasSoep) { $ov.Background = $script:brGreen }
+      }
       # Samenvat-knop: rood '?' bij opsplits-vraag (klik = naar Tandem), draaiend spinnertje
       # terwijl Tandem het verslag schrijft, anders het normale samenvat-icoon.
       $script:tSplit = $split

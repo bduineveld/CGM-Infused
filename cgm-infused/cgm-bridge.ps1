@@ -127,6 +127,14 @@ while ($true) {
       if ($script:cmds.Count -gt 0) { $next = [string]$script:cmds[0]; $script:cmds.RemoveAt(0) }
       Write-Body $res ('{"cmd":"' + ($next -replace '"','') + '"}')
     }
+    # Zelfde als GET /cmd maar NIET-consumerend (peek): de extensie gebruikt dit om te zien of
+    # er een commando wacht terwijl Tandem nog niet verbonden is, zonder het uit de wachtrij te
+    # halen (dat gebeurt pas bij de echte GET /cmd zodra het tabblad weer is verbonden).
+    elseif ($path -eq '/cmdpeek' -and $req.HttpMethod -eq 'GET') {
+      $peek = ''
+      if ($script:cmds.Count -gt 0) { $peek = [string]$script:cmds[0] }
+      Write-Body $res ('{"cmd":"' + ($peek -replace '"','') + '"}')
+    }
 
     # Opsplits-relais. De extensie POST't het voorstel (/split); Mira GET't het voor het
     # nagebouwde schermpje. Mira POST't de keuze (/splitaction); de extensie GET't 'm eenmalig.

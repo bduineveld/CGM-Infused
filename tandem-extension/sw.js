@@ -46,6 +46,21 @@ function focusTandem() {
     } catch (e) {}
   });
 }
+// Poort-ONAFHANKELIJK het Tandem-tabblad naar voren halen (via tabs.query op de URL). Werkt ook
+// als de service worker net is gewekt en nog geen poort heeft. Nodig als Tandem op de achtergrond
+// door de browser is 'bevroren': naar voren halen ontdooit het tabblad, waarna het content-script
+// zich meteen opnieuw verbindt en het wachtende commando alsnog wordt uitgevoerd.
+function focusTandemTabs() {
+  try {
+    chrome.tabs.query({ url: "https://app.tandemhealth.ai/*" }, function (tabs) {
+      if (chrome.runtime.lastError || !tabs) return;
+      tabs.forEach(function (t) {
+        if (t.windowId != null) chrome.windows.update(t.windowId, { focused: true }, function () { void chrome.runtime.lastError; });
+        chrome.tabs.update(t.id, { active: true }, function () { void chrome.runtime.lastError; });
+      });
+    });
+  } catch (e) {}
+}
 
 chrome.runtime.onConnect.addListener(function (port) {
   if (port.name !== "tandem") return;
@@ -82,7 +97,18 @@ chrome.runtime.onConnect.addListener(function (port) {
 });
 
 async function tick() {
-  if (ports.size === 0) return;
+  if (ports.size === 0) {
+    // Geen verbonden Tandem-tabblad, maar de worker leeft heel even (hartslag-alarm). Staat er
+    // een commando klaar (bv. 'samenvatten' dat je net in de balk drukte), dan is Tandem
+    // waarschijnlijk op de achtergrond bevroren: haal het naar voren zodat het ontdooit en zich
+    // herverbindt. Het commando blijft in de wachtrij staan (peek, niet poppen) en wordt daarna
+    // langs de normale weg afgeleverd. Zo doet 'samenvatten' niet pas iets nadat je zelf focust.
+    try {
+      const p = await fetch(BRIDGE + "/cmdpeek").then(function (r) { return r.json(); }).catch(function () { return null; });
+      if (p && p.cmd) focusTandemTabs();
+    } catch (e) {}
+    return;
+  }
   pushState();
   try {
     const j = await fetch(BRIDGE + "/cmd").then(function (r) { return r.json(); });
