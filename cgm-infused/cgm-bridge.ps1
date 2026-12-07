@@ -19,6 +19,11 @@ try {
 
 $script:logFile = Join-Path $PSScriptRoot 'bridge.log'
 function BLog($m) { try { ("{0}  {1}" -f (Get-Date -Format HH:mm:ss), $m) | Out-File -Append -Encoding UTF8 $script:logFile } catch {} }
+# Debug-logging: alleen als het via de snelbalk is aangezet. De extensie (sw.js/tandem-read.js)
+# POST't regels naar /dbg; die komen hier met tijdstempel in debug.log, dat Bart kan opslaan.
+$script:debug = $false
+$script:dbgFile = Join-Path $PSScriptRoot 'debug.log'
+function DBLog($src, $m) { if (-not $script:debug) { return }; try { ("{0}  [{1}] {2}" -f (Get-Date -Format 'HH:mm:ss.fff'), $src, $m) | Out-File -Append -Encoding UTF8 $script:dbgFile } catch {} }
 
 $prefix = 'http://127.0.0.1:8765/'
 $script:soep = '{"S":"","O":"","E":"","P":""}'
@@ -125,7 +130,7 @@ while ($true) {
     elseif ($path -eq '/cmd' -and $req.HttpMethod -eq 'GET') {
       $next = ''
       if ($script:cmds.Count -gt 0) { $next = [string]$script:cmds[0]; $script:cmds.RemoveAt(0) }
-      Write-Body $res ('{"cmd":"' + ($next -replace '"','') + '"}')
+      Write-Body $res ('{"cmd":"' + ($next -replace '"','') + '","debug":' + (JBool $script:debug) + '}')
     }
     # Zelfde als GET /cmd maar NIET-consumerend (peek): de extensie gebruikt dit om te zien of
     # er een commando wacht terwijl Tandem nog niet verbonden is, zonder het uit de wachtrij te
@@ -133,7 +138,23 @@ while ($true) {
     elseif ($path -eq '/cmdpeek' -and $req.HttpMethod -eq 'GET') {
       $peek = ''
       if ($script:cmds.Count -gt 0) { $peek = [string]$script:cmds[0] }
-      Write-Body $res ('{"cmd":"' + ($peek -replace '"','') + '"}')
+      Write-Body $res ('{"cmd":"' + ($peek -replace '"','') + '","debug":' + (JBool $script:debug) + '}')
+    }
+
+    # Debug-schakelaar (snelbalk) + ontvangst van debug-regels uit de extensie.
+    elseif ($path -eq '/debug' -and $req.HttpMethod -eq 'POST') {
+      $body = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      $on = $false
+      try { $on = [bool]($body | ConvertFrom-Json).on } catch {}
+      $script:debug = $on
+      if ($on) { try { ("{0}  ===== debug-logging AAN =====" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')) | Out-File -Append -Encoding UTF8 $script:dbgFile } catch {}; BLog 'debug AAN' } else { BLog 'debug UIT' }
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/debug' -and $req.HttpMethod -eq 'GET') { Write-Body $res ('{"on":' + (JBool $script:debug) + '}') }
+    elseif ($path -eq '/dbg' -and $req.HttpMethod -eq 'POST') {
+      $body = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      if ($script:debug) { try { $o = $body | ConvertFrom-Json; DBLog ([string]$o.src) ([string]$o.msg) } catch {} }
+      Write-Body $res '{"ok":true}'
     }
 
     # Opsplits-relais. De extensie POST't het voorstel (/split); Mira GET't het voor het

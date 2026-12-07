@@ -179,6 +179,33 @@ function Bridge-PostCmd($cmd) {
     Log "tandem-cmd: $cmd"
   } catch { Log ("tandem-cmd fout ($cmd): " + $_.Exception.Message) }
 }
+# Debug-logging aan/uit zetten op de brug (die vertelt het de extensie via /cmd).
+function Bridge-PostDebug($on) {
+  try {
+    $wc = New-Object Net.WebClient; $wc.Proxy = $null; $wc.Encoding = [Text.Encoding]::UTF8
+    [void]$wc.UploadString(($script:BridgeBase + '/debug'), 'POST', ('{"on":' + $(if ($on) { 'true' } else { 'false' }) + '}'))
+  } catch { Log ("debug-schakelaar fout: " + $_.Exception.Message) }
+}
+# Bundel alle logbestanden tot één tekstbestand op het bureaublad en toon het in Verkenner,
+# zodat Bart het kan opsturen. Bevat debug.log (extensie + brug), bridge.log, snelbalk.log, injector.log.
+function Save-DebugLog {
+  try {
+    $desktop = [Environment]::GetFolderPath('Desktop'); if (-not $desktop) { $desktop = $script:BaseDir }
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+    $out = Join-Path $desktop ("CGM-Infused-debug-$stamp.txt")
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine("CGM Infused debug-export $stamp")
+    foreach ($p in @('debug.log', 'bridge.log', 'snelbalk.log', 'injector.log')) {
+      $fp = Join-Path $script:BaseDir $p
+      [void]$sb.AppendLine(''); [void]$sb.AppendLine("===== $p =====")
+      if (Test-Path -LiteralPath $fp) { try { [void]$sb.AppendLine((Get-Content -LiteralPath $fp -Raw -Encoding UTF8)) } catch { [void]$sb.AppendLine('(lezen mislukt: ' + $_.Exception.Message + ')') } }
+      else { [void]$sb.AppendLine('(niet aanwezig)') }
+    }
+    [System.IO.File]::WriteAllText($out, $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+    try { Start-Process explorer.exe ('/select,"' + $out + '"') } catch {}
+    Log ("debug-log opgeslagen: " + $out)
+  } catch { Log ("debug-log opslaan fout: " + $_.Exception.Message) }
+}
 
 # ---------- CDP naar het dossier (poort 9222) voor 'Overnemen' ----------
 function Find-DossierWs {
@@ -579,6 +606,9 @@ $win.FindName('bAgenda').Add_Click({  Navigate 'agenda' })
 
 # ---------- Tandem-knoppen ----------
 $script:tOpen = $false; $script:tRecording = $false; $script:tTick = 0; $script:tDossier = $null; $script:updTick = 0; $script:tSplit = $false; $script:tHasSoep = $false
+# Directe feedback: welk commando je zojuist indrukte (record/pause/summarize) + wanneer. Zo
+# kan de knop meteen 'Verstuurd' tonen (amber) en pas 'Bezig' zodra Tandem echt reageert.
+$script:pendCmd = ''; $script:pendAt = [DateTime]::UtcNow
 $script:brRec  = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#7A2E3A'))
 $script:brNorm = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#1C5285'))
 $script:brGreen = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E7D32'))
@@ -586,6 +616,8 @@ $script:brGreen = New-Object System.Windows.Media.SolidColorBrush ([System.Windo
 $script:ffSym  = New-Object System.Windows.Media.FontFamily('Segoe UI Symbol')
 $script:ffMdl  = New-Object System.Windows.Media.FontFamily('Segoe MDL2 Assets')
 $script:brBusy = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#2E4A6B'))
+# 'Verstuurd'-kleur (amber): de balk heeft je klik gehoord en stuurt het door naar Tandem.
+$script:brSent = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.ColorConverter]::ConvertFromString('#B5651D'))
 $script:spinRot = New-Object System.Windows.Media.RotateTransform
 $script:spinAnim = New-Object System.Windows.Media.Animation.DoubleAnimation
 $script:spinAnim.From = 0.0; $script:spinAnim.To = 360.0
@@ -596,10 +628,59 @@ $__sumEl = $win.FindName('sumText')
 if ($__sumEl) { $__sumEl.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $__sumEl.RenderTransform = $script:spinRot }
 function Start-Spin { if (-not $script:spinOn) { $script:spinOn = $true; try { $script:spinRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $script:spinAnim) } catch {} } }
 function Stop-Spin  { if ($script:spinOn) { $script:spinOn = $false; try { $script:spinRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $null); $script:spinRot.Angle = 0 } catch {} } }
+# Teken de samenvat-knop in één van vier standen; zowel meteen in de klik als elke status-tick,
+# zodat instant-feedback en echte status altijd dezelfde weergave gebruiken.
+#   split  = rood '?' (Tandem wil opsplitsen)   busy = spinner (Tandem vat NU samen)
+#   sent   = amber zandloper (zojuist verstuurd) normal = het gewone samenvat-icoon
+function Render-Sum($mode) {
+  $stx = $win.FindName('sumText'); $bsm = $win.FindName('bSum'); if (-not ($stx -and $bsm)) { return }
+  if ($mode -eq 'split') { Stop-Spin; $stx.FontFamily = $script:ffSym; $stx.Text = '?'; $stx.FontWeight = 'Bold'; $bsm.Background = $script:brRec; $bsm.IsEnabled = $true; $bsm.ToolTip = 'Tandem vraagt op te splitsen - klik om te kiezen' }
+  elseif ($mode -eq 'busy') { $stx.FontFamily = $script:ffMdl; $stx.Text = ([string][char]0xE117); $stx.FontWeight = 'Normal'; $bsm.Background = $script:brBusy; $bsm.IsEnabled = $false; $bsm.ToolTip = 'Bezig met samenvatten...'; Start-Spin }
+  elseif ($mode -eq 'sent') { Stop-Spin; $stx.FontFamily = $script:ffSym; $stx.Text = ([string][char]0x231B); $stx.FontWeight = 'Normal'; $bsm.Background = $script:brSent; $bsm.IsEnabled = $true; $bsm.ToolTip = 'Verstuurd - Tandem wordt gewekt...' }
+  else { Stop-Spin; $stx.FontFamily = $script:ffSym; $stx.Text = ([string][char]0x2630); $stx.FontWeight = 'Normal'; $bsm.Background = $script:brNorm; $bsm.IsEnabled = $true; $bsm.ToolTip = 'Samenvatten' }
+}
+# Teken de opnemen/pauze-knop: echte stand uit Tandem, met korte amber 'Verstuurd'-tint zolang
+# de echte stand nog niet is bijgetrokken na je klik (max 8 s).
+function Render-Rec {
+  $rt = $win.FindName('recText'); $rb = $win.FindName('bRec'); if (-not ($rt -and $rb)) { return }
+  $rec = $script:tRecording; $recWant = $rec; $recPend = $false
+  $age = ([DateTime]::UtcNow - $script:pendAt).TotalMilliseconds
+  if ($script:pendCmd -eq 'record' -and $age -lt 8000) { if (-not $rec) { $recWant = $true; $recPend = $true } else { $script:pendCmd = '' } }
+  elseif ($script:pendCmd -eq 'pause' -and $age -lt 8000) { if ($rec) { $recWant = $false; $recPend = $true } else { $script:pendCmd = '' } }
+  if ($recWant) { $rt.Text = ([char]0x275A + [string][char]0x275A); $rb.Background = $(if ($recPend) { $script:brSent } else { $script:brRec }) }
+  else { $rt.Text = ([string][char]0x25CF); $rb.Background = $(if ($recPend) { $script:brSent } else { $script:brNorm }) }
+}
 $win.FindName('bTandem').Add_Click({ if ($script:tOpen) { Bridge-PostCmd 'focus' } else { try { Start-Process 'https://app.tandemhealth.ai' } catch { Log ("tandem openen fout: " + $_.Exception.Message) } } })
-$win.FindName('bRec').Add_Click({ if ($script:tRecording) { Bridge-PostCmd 'pause' } else { Bridge-PostCmd 'record' } })
-$win.FindName('bSum').Add_Click({ if ($script:tSplit) { Tandem-Split } else { Bridge-PostCmd 'summarize' } })
+$win.FindName('bRec').Add_Click({
+  $cmd = if ($script:tRecording) { 'pause' } else { 'record' }
+  $script:pendCmd = $cmd; $script:pendAt = [DateTime]::UtcNow
+  Render-Rec                 # directe feedback (amber tint) nog voor de round-trip
+  Bridge-PostCmd $cmd
+})
+$win.FindName('bSum').Add_Click({
+  if ($script:tSplit) { Tandem-Split; return }
+  $script:pendCmd = 'summarize'; $script:pendAt = [DateTime]::UtcNow
+  Render-Sum 'sent'          # meteen 'Verstuurd', nog voor Tandem reageert
+  Bridge-PostCmd 'summarize'
+})
 $win.FindName('bOver').Add_Click({ Tandem-Overnemen })
+
+# Rechtsklik-menu op de balk: debug-logging aan/uit + logbestand opslaan (voor probleemopsporing).
+$script:miDbg = New-Object System.Windows.Controls.MenuItem
+$script:miDbg.Header = 'Debug-logging (voor probleemopsporing)'
+$script:miDbg.IsCheckable = $true
+$script:miDbg.Add_Click({
+  $on = [bool]$script:miDbg.IsChecked
+  Bridge-PostDebug $on
+  Log ("debug-logging " + $(if ($on) { 'aan' } else { 'uit' }))
+})
+$script:miSave = New-Object System.Windows.Controls.MenuItem
+$script:miSave.Header = 'Logbestand opslaan op bureaublad...'
+$script:miSave.Add_Click({ Save-DebugLog })
+$script:barMenu = New-Object System.Windows.Controls.ContextMenu
+[void]$script:barMenu.Items.Add($script:miDbg)
+[void]$script:barMenu.Items.Add($script:miSave)
+$win.ContextMenu = $script:barMenu
 
 # ---------- Uitloop-knoppen (niet-blokkerend) ----------
 Load-UitPersoon
@@ -674,9 +755,7 @@ $timer.Add_Tick({
       $ctrls = $win.FindName('tandemControls')
       $cv = if ($open) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
       if ($ctrls.Visibility -ne $cv) { $ctrls.Visibility = $cv; Log ("tandem controls -> " + $(if ($open) { 'zichtbaar' } else { 'verborgen' })) }
-      $rt = $win.FindName('recText'); $rb = $win.FindName('bRec')
-      if ($rec) { $rt.Text = ([char]0x275A + [string][char]0x275A); $rb.Background = $script:brRec }
-      else { $rt.Text = ([string][char]0x25CF); $rb.Background = $script:brNorm }
+      Render-Rec
       # Overnemen-pijltje: VERDWIJNT zolang er geen verse samenvatting staat en verschijnt (groen)
       # pas als Tandem er klaar voor is. Zo kun je nooit per ongeluk het vorige consult overnemen.
       $script:tHasSoep = $hasSoep
@@ -685,28 +764,14 @@ $timer.Add_Tick({
         $ov.Visibility = $(if ($hasSoep) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed })
         if ($hasSoep) { $ov.Background = $script:brGreen }
       }
-      # Samenvat-knop: rood '?' bij opsplits-vraag (klik = naar Tandem), draaiend spinnertje
-      # terwijl Tandem het verslag schrijft, anders het normale samenvat-icoon.
+      # Samenvat-knop: twee-traps feedback. '?' = opsplits-vraag; 'busy' (spinner) = Tandem vat NU
+      # samen; 'sent' (amber) = zojuist verstuurd en nog aan het wekken; anders normaal.
       $script:tSplit = $split
-      $stx = $win.FindName('sumText'); $bsm = $win.FindName('bSum')
-      if ($stx -and $bsm) {
-        if ($split) {
-          Stop-Spin; $stx.FontFamily = $script:ffSym; $stx.Text = '?'; $stx.FontWeight = 'Bold'
-          $bsm.Background = $script:brRec; $bsm.IsEnabled = $true
-          $bsm.ToolTip = 'Tandem vraagt op te splitsen - klik om naar Tandem te gaan'
-        }
-        elseif ($summ) {
-          $stx.FontFamily = $script:ffMdl; $stx.Text = ([string][char]0xE117); $stx.FontWeight = 'Normal'
-          $bsm.Background = $script:brBusy; $bsm.IsEnabled = $false
-          $bsm.ToolTip = 'Bezig met samenvatten...'
-          Start-Spin
-        }
-        else {
-          Stop-Spin; $stx.FontFamily = $script:ffSym; $stx.Text = ([string][char]0x2630); $stx.FontWeight = 'Normal'
-          $bsm.Background = $script:brNorm; $bsm.IsEnabled = $true
-          $bsm.ToolTip = 'Samenvatten'
-        }
-      }
+      $sumAge = ([DateTime]::UtcNow - $script:pendAt).TotalMilliseconds
+      if ($split) { $script:pendCmd = ''; Render-Sum 'split' }
+      elseif ($summ) { $script:pendCmd = ''; Render-Sum 'busy' }
+      elseif ($script:pendCmd -eq 'summarize' -and $sumAge -lt 35000 -and -not $hasSoep) { Render-Sum 'sent' }
+      else { if ($script:pendCmd -eq 'summarize') { $script:pendCmd = '' }; Render-Sum 'normal' }
 
       # Staat het dossier-web open? Dan doen de CGM-navigatieknoppen toch niets -> verbergen.
       $dossier = Test-DossierOpen

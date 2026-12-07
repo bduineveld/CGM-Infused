@@ -23,6 +23,25 @@ let summarizing = false;
 let lastSoepSig = "";
 let splitModel = null;     // laatst gemelde opsplits-voorstel uit Tandem
 let lastSplitSig = "";
+let DEBUG = false;             // debug-logging naar de brug (aan/uit via de snelbalk)
+const SW_BOOT = Date.now();    // start van DEZE service-worker-instantie (nieuwe regel = herstart = was in slaap)
+let bootLogged = false;
+
+// Stuur een debug-regel naar de brug (alleen als debug aanstaat); die schrijft 'm met tijdstempel.
+function dbg(src, msg) {
+  if (!DEBUG) return;
+  fetch(BRIDGE + "/dbg", { method: "POST", body: JSON.stringify({ src: src, msg: String(msg) }) }).catch(function () {});
+}
+function dbgBroadcast() {
+  ports.forEach(function (p) { try { p.postMessage({ type: "dbg", on: DEBUG }); } catch (e) {} });
+}
+// Vlag wijzigen (uit de brug-respons); meld 'm ook aan de content-scripts zodat die meeschrijven.
+function setDebug(on) {
+  on = !!on;
+  if (on === DEBUG) return;
+  if (on) { DEBUG = true; dbg("sw", "debug-logging AAN"); } else { dbg("sw", "debug-logging UIT"); DEBUG = false; }
+  dbgBroadcast();
+}
 
 function postJSON(path, body) {
   return fetch(BRIDGE + path, { method: "POST", body: JSON.stringify(body) }).catch(function () {});
@@ -66,8 +85,11 @@ chrome.runtime.onConnect.addListener(function (port) {
   if (port.name !== "tandem") return;
   ports.add(port);
   pushState();
+  dbg("sw", "tabblad verbonden (poorten=" + ports.size + ")");
+  try { port.postMessage({ type: "dbg", on: DEBUG }); } catch (e) {}   // nieuw tabblad de huidige debug-stand geven
   port.onMessage.addListener(function (msg) {
     if (!msg) return;
+    if (msg.type === "dbg") { dbg("cs", msg.line); return; }   // debug-regel uit het content-script doorgeven
     if (msg.type === "state") {
       if (typeof msg.recording === "boolean") recording = msg.recording;
       if (msg.phase) phase = msg.phase;
@@ -92,11 +114,13 @@ chrome.runtime.onConnect.addListener(function (port) {
   });
   port.onDisconnect.addListener(function () {
     ports.delete(port);
+    dbg("sw", "tabblad weg (poorten=" + ports.size + ")");
     pushState();   // tabblad dicht of weg => controls verdwijnen meteen
   });
 });
 
 async function tick() {
+  if (DEBUG && !bootLogged) { bootLogged = true; dbg("sw", "service worker actief (gestart " + new Date(SW_BOOT).toLocaleTimeString() + ")"); }
   if (ports.size === 0) {
     // Geen verbonden Tandem-tabblad, maar de worker leeft heel even (hartslag-alarm). Staat er
     // een commando klaar (bv. 'samenvatten' dat je net in de balk drukte), dan is Tandem
@@ -105,14 +129,16 @@ async function tick() {
     // langs de normale weg afgeleverd. Zo doet 'samenvatten' niet pas iets nadat je zelf focust.
     try {
       const p = await fetch(BRIDGE + "/cmdpeek").then(function (r) { return r.json(); }).catch(function () { return null; });
-      if (p && p.cmd) focusTandemTabs();
+      if (p) setDebug(p.debug);
+      if (p && p.cmd) { dbg("sw", "wacht-cmd '" + p.cmd + "' maar geen poort -> Tandem naar voren halen (ontdooien)"); focusTandemTabs(); }
     } catch (e) {}
     return;
   }
   pushState();
   try {
     const j = await fetch(BRIDGE + "/cmd").then(function (r) { return r.json(); });
-    if (j && j.cmd) { if (j.cmd === "focus") focusTandem(); else forwardCmd(j.cmd); }
+    if (j) setDebug(j.debug);
+    if (j && j.cmd) { dbg("sw", "cmd '" + j.cmd + "' -> " + (j.cmd === "focus" ? "tabblad naar voren" : "doorgestuurd naar Tandem")); if (j.cmd === "focus") focusTandem(); else forwardCmd(j.cmd); }
     // Opsplits-actie uit het Mira-schermpje (eenmalig): stuur als 'splitapply' naar Tandem.
     const sa = await fetch(BRIDGE + "/splitaction").then(function (r) { return r.json(); }).catch(function () { return null; });
     if (sa && sa.action) ports.forEach(function (p) { try { p.postMessage({ type: "cmd", cmd: "splitapply", payload: sa }); } catch (e) {} });
@@ -123,4 +149,4 @@ async function tick() {
 setInterval(tick, 1000);
 // Alarm wekt de worker ook als hij in slaap is gevallen (max ~30 s), onafhankelijk van tabs.
 chrome.alarms.create("tandem-hb", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(function (a) { if (a.name === "tandem-hb") tick(); });
+chrome.alarms.onAlarm.addListener(function (a) { if (a.name === "tandem-hb") { dbg("sw", "hartslag-alarm (worker gewekt)"); tick(); } });

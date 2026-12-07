@@ -191,6 +191,9 @@
   var SUM_MAX = 120000;        // na zoveel ms zonder verslag de 'bezig'-stand toch loslaten (fail-safe)
   var armed = false;           // opname bezig/geweest: 'overnemen' onderdrukken tot er een VERSE samenvatting staat
   var baselineSoepSig = "";    // SOEP-signatuur toen de opname begon = de 'oude' inhoud die NIET overgenomen mag worden
+  var DEBUG = false;           // debug-logging (aan/uit gestuurd door de service worker vanuit de snelbalk)
+  // Stuur een debug-regel via de service worker naar de brug (alleen als debug aanstaat).
+  function dbg(m) { try { if (DEBUG) sendToSw({ type: "dbg", line: m }); } catch (e) {} }
 
   // ---------- fase/opname afleiden ----------
   function detectState() {
@@ -257,8 +260,9 @@
     if (cmd === "record") { summarizeClickedAt = 0; armed = true; baselineSoepSig = JSON.stringify(readSoep()); b = startButton() || resumeButton(); }
     else if (cmd === "pause") { b = pauseButton(); }
     else if (cmd === "summarize") { b = summarizeButton(); }
-    if (b) { try { b.click(); } catch (e) {} if (cmd === "summarize") { summarizeClickedAt = Date.now(); watchShortSummary(); } console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); return true; }
+    if (b) { try { b.click(); } catch (e) {} if (cmd === "summarize") { summarizeClickedAt = Date.now(); watchShortSummary(); } console.log("[Tandem Infused] '" + cmd + "' -> klik:", clean(label(b)) || b); dbg("cmd '" + cmd + "' -> klik op '" + (clean(label(b)) || "knop") + "'"); return true; }
     console.warn("[Tandem Infused] '" + cmd + "': knop niet gevonden (juiste fase? TandemInfused.debug()).");
+    dbg("cmd '" + cmd + "' -> KNOP NIET GEVONDEN (fase=" + detectState().phase + ")");
     return false;
   }
 
@@ -269,7 +273,7 @@
   function connect() {
     try {
       port = chrome.runtime.connect({ name: "tandem" });
-      port.onMessage.addListener(function (msg) { if (!msg || msg.type !== "cmd") return; if (msg.cmd === "splitapply") applySplit(msg.payload); else run(msg.cmd); });
+      port.onMessage.addListener(function (msg) { if (!msg) return; if (msg.type === "dbg") { DEBUG = !!msg.on; return; } if (msg.type !== "cmd") return; if (msg.cmd === "splitapply") applySplit(msg.payload); else run(msg.cmd); });
       port.onDisconnect.addListener(function () { port = null; setTimeout(connect, 1500); });
     } catch (e) { port = null; }
   }
@@ -307,7 +311,7 @@
     }
   }
   // Houdt de service worker wakker zonder een volledige DOM-uitlezing te doen.
-  function ping() { sendToSw({ type: "ping" }); }
+  function ping() { sendToSw({ type: "ping" }); dbg("alive"); }
 
   window.TandemInfused = {
     readSoep: readSoep,
@@ -326,7 +330,7 @@
   connect();
   setInterval(report, 1500);
   setInterval(ping, 15000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) report(); });
+  document.addEventListener("visibilitychange", function () { dbg(document.hidden ? "tab verborgen (browser kan nu gaan throttlen)" : "tab zichtbaar"); if (!document.hidden) report(); });
   report();
   console.log("[Tandem Infused] Fase 3 actief op", location.href, "- via service worker");
 })();
