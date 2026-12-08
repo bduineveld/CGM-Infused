@@ -106,8 +106,15 @@
     return visible(orb) ? orb : null;
   }
   function summarizeButton() {
+    // "Beëindigen en verslag maken" staat er OOK tijdens opnemen/pauze (bevestigd door Bart).
+    // Zoek op tekst EN aria-label/title (icoon-knop kan de tekst alleen in aria-label hebben),
+    // NFC-genormaliseerd zodat de ë altijd matcht, en met [eë] voor beide schrijfwijzen.
     return btnByText(/^Samenvatting maken$/i)
-      || allButtons().find(function (b) { return /Beëindigen en verslag maken/i.test(clean(b.innerText)); })
+      || allButtons().find(function (b) {
+           if (!visible(b)) return false;
+           var t = clean(label(b)).normalize("NFC");
+           return /be[eë]indigen en verslag/i.test(t);
+         })
       || null;
   }
   function isRecording() {
