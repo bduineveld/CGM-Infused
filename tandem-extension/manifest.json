@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tandem Infused",
-  "version": "0.5.10",
+  "version": "0.5.11",
   "description": "Leest het SOEP-verslag uit Tandem en bedient opnemen, pauze en samenvatten vanuit je externe HIS.",
   "icons": {
     "16": "tandem-16.png",

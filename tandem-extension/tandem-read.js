@@ -174,24 +174,28 @@
   // niet behouden worden (klik hun prullenbak), zet daarna de titels, klik dan de actieknop.
   function applySplit(payload) {
     try {
-      if (!payload) return;
+      if (!payload) { dbg("splitapply: geen payload"); return; }
       var action = payload.action, items = payload.items || [], keep = {};
       items.forEach(function (it) { keep[it.id] = (it.label != null ? it.label : ""); });
       var dlg = splitDialog();
-      if (!dlg) { console.warn("[Tandem Infused] splitapply: geen opsplits-dialoog"); return; }
+      if (!dlg) { dbg("splitapply (" + action + "): geen opsplits-dialoog gevonden"); console.warn("[Tandem Infused] splitapply: geen opsplits-dialoog"); return; }
+      dbg("splitapply start: action=" + action + ", behouden=" + Object.keys(keep).length + " van " + splitRows(dlg).length);
       splitRows(dlg).forEach(function (r) { if (!(r.id in keep) && r.del) { try { r.del.click(); } catch (e) {} } });
       setTimeout(function () {
-        var d2 = splitDialog(); if (!d2) return;
+        var d2 = splitDialog(); if (!d2) { dbg("splitapply: dialoog weg na verwijderen"); return; }
         splitRows(d2).forEach(function (r) { if (r.id in keep) setInputValue(r.input, keep[r.id]); });
         setTimeout(function () {
-          var d3 = splitDialog(); if (!d3) return;
-          var re = action === "nosplit" ? /genereren zonder splitsen/i : /^bevestigen$/i;
-          var btn = [].slice.call(d3.querySelectorAll('button, [role="button"]')).find(function (b) { return re.test(clean(b.innerText)); });
-          if (btn) { try { btn.click(); } catch (e) {} console.log("[Tandem Infused] splitapply ->", action); }
-          else console.warn("[Tandem Infused] splitapply: actieknop niet gevonden (" + action + ")");
-        }, 200);
-      }, 200);
-    } catch (e) { console.error("[Tandem Infused] splitapply fout", e); }
+          var d3 = splitDialog(); if (!d3) { dbg("splitapply: dialoog weg voor actieknop"); return; }
+          var btns = [].slice.call(d3.querySelectorAll('button, [role="button"]')).filter(visible);
+          // Veilige, onderscheidende match (substring, niet geankerd): 'bevestig' voor opsplitsen,
+          // 'zonder splitsen' voor niet-splitsen. Botst niet met Annuleren. Tekst EN aria-label.
+          var re = action === "nosplit" ? /zonder splitsen/i : /bevestig/i;
+          var btn = btns.find(function (b) { return re.test(clean(b.innerText)) || re.test(clean(b.getAttribute("aria-label"))); });
+          if (btn) { try { btn.click(); } catch (e) {} dbg("splitapply -> klik '" + (clean(label(btn)) || "knop") + "' (" + action + ")"); console.log("[Tandem Infused] splitapply ->", action); }
+          else { dbg("splitapply: ACTIEKNOP NIET GEVONDEN (" + action + "). Zichtbare knoppen: [" + btns.map(function (b) { return clean(label(b)).slice(0, 40); }).filter(Boolean).join(" | ") + "]"); console.warn("[Tandem Infused] splitapply: actieknop niet gevonden (" + action + ")"); }
+        }, 250);
+      }, 250);
+    } catch (e) { dbg("splitapply fout: " + e.message); console.error("[Tandem Infused] splitapply fout", e); }
   }
 
   var summarizeClickedAt = 0;  // moment van de laatste summarize-klik (voor de laad-feedback)
@@ -336,7 +340,7 @@
 
   connect();
   setInterval(report, 1500);
-  setInterval(ping, 15000);
+  setInterval(ping, 8000);   // 8s i.p.v. 15s: kleiner blind venster voor de sw om een slapende tab te detecteren
   document.addEventListener("visibilitychange", function () { dbg(document.hidden ? "tab verborgen (browser kan nu gaan throttlen)" : "tab zichtbaar"); if (!document.hidden) report(); });
   report();
   console.log("[Tandem Infused] Fase 3 actief op", location.href, "- via service worker");

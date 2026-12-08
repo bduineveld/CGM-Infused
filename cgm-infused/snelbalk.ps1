@@ -195,7 +195,7 @@ function Save-DebugLog {
     $out = Join-Path $desktop ("CGM-Infused-debug-$stamp.txt")
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine("CGM Infused debug-export $stamp")
-    foreach ($p in @('debug.log', 'bridge.log', 'snelbalk.log', 'injector.log')) {
+    foreach ($p in @('debug.log', 'bridge.log', 'snelbalk.log', 'injector.log', 'zd-launch.log')) {
       $fp = Join-Path $script:BaseDir $p
       [void]$sb.AppendLine(''); [void]$sb.AppendLine("===== $p =====")
       if (Test-Path -LiteralPath $fp) { try { [void]$sb.AppendLine((Get-Content -LiteralPath $fp -Raw -Encoding UTF8)) } catch { [void]$sb.AppendLine('(lezen mislukt: ' + $_.Exception.Message + ')') } }
@@ -553,9 +553,9 @@ function Check-UpdateAsync {
         </Viewbox>
       </Button>
       <StackPanel x:Name="tandemControls" Orientation="Horizontal" Visibility="Collapsed">
-        <Button x:Name="bRec" ToolTip="Opnemen / pauze" Padding="8,5"><TextBlock x:Name="recText" FontFamily="Segoe UI Symbol" Text="&#x25CF;" FontSize="14" VerticalAlignment="Center"/></Button>
-        <Button x:Name="bSum" ToolTip="Samenvatten" Padding="8,5"><TextBlock x:Name="sumText" FontFamily="Segoe UI Symbol" Text="&#x2630;" FontSize="14" VerticalAlignment="Center"/></Button>
-        <Button x:Name="bOver" ToolTip="Overnemen in dossier" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE896;" FontSize="14" VerticalAlignment="Center"/></Button>
+        <Button x:Name="bRec" ToolTip="Opnemen / pauze" Padding="8,5" MinWidth="36"><TextBlock x:Name="recText" FontFamily="Segoe UI Symbol" Text="&#x25CF;" FontSize="14" TextAlignment="Center" VerticalAlignment="Center"/></Button>
+        <Button x:Name="bSum" ToolTip="Samenvatten" Padding="8,5" MinWidth="36"><TextBlock x:Name="sumText" FontFamily="Segoe UI Symbol" Text="&#x2630;" FontSize="14" TextAlignment="Center" VerticalAlignment="Center"/></Button>
+        <Button x:Name="bOver" ToolTip="Overnemen in dossier" Padding="8,5" MinWidth="36"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE896;" FontSize="14" TextAlignment="Center" VerticalAlignment="Center"/></Button>
       </StackPanel>
       <!-- Uitloop (wachtkamer): klokje toont de stand; klik klapt de keuzes uit -->
       <Border Width="1" Background="#2E4A6B" Margin="8,2,4,2"/>

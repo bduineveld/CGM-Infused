@@ -66,7 +66,7 @@ function Get-IeDocs {
   $out = @()
   foreach ($h in $ie) {
     $res = [IntPtr]::Zero
-    [IeDom]::SendMessageTimeout($h, $WM, [IntPtr]::Zero, [IntPtr]::Zero, 0x2, 3000, [ref]$res) | Out-Null
+    [IeDom]::SendMessageTimeout($h, $WM, [IntPtr]::Zero, [IntPtr]::Zero, 0x2, 400, [ref]$res) | Out-Null
     if ($res -eq [IntPtr]::Zero) { continue }
     $doc = $null
     $hr = [IeDom]::ObjectFromLresult($res, $IID, [IntPtr]::Zero, [ref]$doc)

@@ -150,7 +150,7 @@ async function tick() {
         // Het bericht blijft in de wachtrij staan en wordt dan alsnog meteen uitgevoerd.
         var stil = Date.now() - lastCsMsg;
         forwardCmd(j.cmd);
-        if (stil > 18000) {
+        if (stil > 10000) {
           dbg("sw", "cmd '" + j.cmd + "' doorgestuurd, maar content-script " + Math.round(stil / 1000) + "s stil (tab bevroren?) -> Tandem naar voren halen om te ontdooien");
           focusTandemTabs();
         } else {
@@ -160,7 +160,12 @@ async function tick() {
     }
     // Opsplits-actie uit het Mira-schermpje (eenmalig): stuur als 'splitapply' naar Tandem.
     const sa = await fetch(BRIDGE + "/splitaction").then(function (r) { return r.json(); }).catch(function () { return null; });
-    if (sa && sa.action) ports.forEach(function (p) { try { p.postMessage({ type: "cmd", cmd: "splitapply", payload: sa }); } catch (e) {} });
+    if (sa && sa.action) {
+      var stil2 = Date.now() - lastCsMsg;
+      ports.forEach(function (p) { try { p.postMessage({ type: "cmd", cmd: "splitapply", payload: sa }); } catch (e) {} });
+      if (stil2 > 10000) { dbg("sw", "splitapply '" + sa.action + "' doorgestuurd, maar content-script " + Math.round(stil2 / 1000) + "s stil (tab bevroren?) -> Tandem naar voren halen"); focusTandemTabs(); }
+      else { dbg("sw", "splitapply '" + sa.action + "' -> doorgestuurd naar Tandem"); }
+    }
   } catch (e) {}
 }
 
