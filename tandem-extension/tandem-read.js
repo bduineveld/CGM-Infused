@@ -324,6 +324,35 @@
   // Houdt de service worker wakker zonder een volledige DOM-uitlezing te doen.
   function ping() { sendToSw({ type: "ping" }); dbg("alive"); }
 
+  // ---------- tabblad wakker HOUDEN ----------
+  // Edge/Chrome laten een achtergrond-tab 'sluimeren'/bevriezen (dan verwerkt dit script geen
+  // doorgestuurde commando's meer tot je de tab weer naar voren haalt). Een tab die AUDIO speelt
+  // wordt niet gesluimerd. We spelen daarom een continu ONHOORBAAR toontje (Web Audio, extreem lage
+  // gain) zodat de tab 'audible' blijft en wakker blijft - werkt per definitie op elke pc, zonder
+  // dat de gebruiker in Edge iets hoeft in te stellen. Autoplay-beleid vereist een gebruikersgebaar:
+  // we starten/hervatten daarom ook bij de eerste klik/toets en periodiek.
+  var audioCtx = null, awakeOn = false;
+  function keepAwake() {
+    try {
+      if (!audioCtx) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        gain.gain.value = 0.0015;              // onhoorbaar, maar genoeg om als 'audio' te tellen
+        osc.frequency.value = 1;               // 1 Hz, ver onder het hoorbare
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().then(function () { if (!awakeOn) { awakeOn = true; dbg("wakker-houden actief (stil audio)"); } }).catch(function () {});
+      else if (audioCtx.state === "running" && !awakeOn) { awakeOn = true; dbg("wakker-houden actief (stil audio)"); }
+    } catch (e) {}
+  }
+  ["click", "keydown", "pointerdown", "visibilitychange"].forEach(function (ev) { document.addEventListener(ev, keepAwake, true); });
+  setInterval(keepAwake, 10000);
+  keepAwake();
+
   window.TandemInfused = {
     readSoep: readSoep,
     detectState: detectState,

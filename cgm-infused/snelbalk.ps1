@@ -186,6 +186,31 @@ function Bridge-PostDebug($on) {
     [void]$wc.UploadString(($script:BridgeBase + '/debug'), 'POST', ('{"on":' + $(if ($on) { 'true' } else { 'false' }) + '}'))
   } catch { Log ("debug-schakelaar fout: " + $_.Exception.Message) }
 }
+# Generieke POST naar de brug (JSON-body).
+function Bridge-Post($path, $json) {
+  try {
+    $wc = New-Object Net.WebClient; $wc.Proxy = $null; $wc.Encoding = [Text.Encoding]::UTF8
+    [void]$wc.UploadString(($script:BridgeBase + $path), 'POST', $json)
+  } catch { Log ("bridge-post fout (" + $path + "): " + $_.Exception.Message) }
+}
+# Stuur de uitloop-personen + de huidige keuze naar de brug, zodat het instellingenpaneel
+# (in het dossier) een 'wie ben ik'-keuzelijst kan tonen.
+function Push-Wie {
+  try {
+    if (-not $script:UitMensen -or $script:UitMensen.Count -eq 0) { return }
+    $arr = ($script:UitMensen | ForEach-Object { '{"id":"' + ($_.id -replace '"', '') + '","label":"' + ($_.label -replace '"', '') + '"}' }) -join ','
+    Bridge-Post '/wie' ('{"personen":[' + $arr + '],"huidig":"' + ($script:UitPersoon -replace '"', '') + '"}')
+  } catch {}
+}
+# Pas een 'wie ben ik'-keuze uit het instellingenpaneel toe (zelfde effect als de bWie-knop).
+function Apply-WiePersoon($id) {
+  if (-not $id -or -not $script:UitMensen) { return }
+  $m = $script:UitMensen | Where-Object { $_.id -eq $id } | Select-Object -First 1
+  if (-not $m) { return }
+  $script:UitPersoon = $m.id; $script:UitPersoonLabel = $m.label
+  Save-UitPersoon; Update-WieLabel; RefreshUitAsync; Push-Wie
+  Log ("wie-ben-ik via instellingen: " + $m.id)
+}
 # Bundel alle logbestanden tot één tekstbestand op het bureaublad en toon het in Verkenner,
 # zodat Bart het kan opsturen. Bevat debug.log (extensie + brug), bridge.log, snelbalk.log, injector.log.
 function Save-DebugLog {
@@ -471,8 +496,9 @@ function Check-UpdateAsync {
           $b.Visibility = [System.Windows.Visibility]::Visible
         }
         Log ("update beschikbaar: online " + $rem.ToString() + " > geinstalleerd " + $instStr)
-      } else { Log ("update-check: up-to-date (" + $instStr + ")") }
-    } else { Log ("update-check mislukt: " + $txt) }
+        try { Bridge-Post '/updresult' ('{"state":"available","online":"' + $rem.ToString() + '","installed":"' + $instStr + '"}') } catch {}
+      } else { Log ("update-check: up-to-date (" + $instStr + ")"); try { Bridge-Post '/updresult' ('{"state":"current","installed":"' + $instStr + '"}') } catch {} }
+    } else { Log ("update-check mislukt: " + $txt); try { Bridge-Post '/updresult' '{"state":"error"}' } catch {} }
   }.GetNewClosure())
   $timer2.Start()
 }
@@ -576,7 +602,7 @@ function Check-UpdateAsync {
           <TextBlock x:Name="updText" Text="Bijwerken" VerticalAlignment="Center"/>
         </StackPanel>
       </Button>
-      <Button x:Name="bSettings" ToolTip="Instellingen (open een dossier)" IsEnabled="False" Margin="8,0,0,0" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center"/></Button>
+      <Button x:Name="bSettings" ToolTip="Instellingen" Visibility="Collapsed" Margin="8,0,0,0" Padding="8,5"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="14" VerticalAlignment="Center"/></Button>
       <Button x:Name="bClose"   Content="X" Background="#7A2E3A" Margin="3,0,0,0" Padding="8,5"/>
     </StackPanel>
   </Border>
@@ -694,6 +720,8 @@ $script:UitKiesEnVervers = {
   Update-WieLabel
   RefreshUitAsync
 }
+# Namenlijst alvast laden + naar de brug pushen, zodat het instellingenpaneel 'wie ben ik' kan tonen.
+Load-UitMensenAsync { & $script:UitKiesEnVervers; Push-Wie }
 $win.FindName('bUitloop').Add_Click({
   $p = $win.FindName('uitloopControls')
   if ($p.Visibility -eq [System.Windows.Visibility]::Visible) { $p.Visibility = [System.Windows.Visibility]::Collapsed; return }
@@ -705,7 +733,7 @@ $win.FindName('bWie').Add_Click({
   $idx = 0; for ($i = 0; $i -lt $script:UitMensen.Count; $i++) { if ($script:UitMensen[$i].id -eq $script:UitPersoon) { $idx = $i; break } }
   $m = $script:UitMensen[(($idx + 1) % $script:UitMensen.Count)]
   $script:UitPersoon = $m.id; $script:UitPersoonLabel = $m.label
-  Save-UitPersoon; Update-WieLabel; RefreshUitAsync
+  Save-UitPersoon; Update-WieLabel; RefreshUitAsync; Push-Wie
 })
 # Zetten: meteen visueel bevestigen (optimistisch), dan asynchroon POST'en; faalt het, dan loggen.
 $win.FindName('bU0').Add_Click({ Set-UitActive 0; Wk-PostAsync '/api/uitloop' ('{"id":"' + $script:UitPersoon + '","waarde":0}') { param($r) if (-not $r -or $r -like 'ERR:*') { Log ("uitloop niet gezet (" + $r + ") - praktijk-IP/proxy?") } } })
@@ -781,9 +809,14 @@ $timer.Add_Tick({
         foreach ($n in 'bAgenda','bPostvak','bFiat','bRecept','bPatient') {
           $el = $win.FindName($n); if ($el) { $el.Visibility = $navVis }
         }
-        $sb = $win.FindName('bSettings'); if ($sb) { $sb.IsEnabled = [bool]$dossier }   # instellingen alleen bij open dossier
+        $sb = $win.FindName('bSettings'); if ($sb) { $sb.Visibility = $(if ($dossier) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }) }   # instellingen-knop alleen tonen bij open dossier (werkt anders toch niet)
         Log ("dossier-web " + $(if ($dossier) { 'open -> navigatieknoppen verborgen' } else { 'dicht -> navigatieknoppen zichtbaar' }))
       }
+      # Instellingenpaneel (dossier): nieuwe 'wie ben ik'-keuze of gevraagde update-controle.
+      $wset = Bridge-Get '/wie-set'
+      if ($wset -and $wset.Trim() -ne 'null' -and $wset.Trim() -ne '') { try { $wo = $wset | ConvertFrom-Json; if ($wo -and $wo.id) { Apply-WiePersoon ([string]$wo.id) } } catch {} }
+      $uc = Bridge-Get '/checkupdate'
+      if ($uc) { try { if (($uc | ConvertFrom-Json).check) { Log 'update-controle via instellingen'; Check-UpdateAsync } } catch {} }
     }
   } catch { Log ("tick-fout: " + $_.Exception.Message) }
 })

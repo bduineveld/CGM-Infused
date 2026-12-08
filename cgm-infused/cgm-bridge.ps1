@@ -41,6 +41,11 @@ $script:cmds = New-Object System.Collections.ArrayList
 # opsplits-relais (Tandem-extensie -> brug -> Mira-schermpje -> brug -> extensie)
 $script:splitModel  = 'null'   # laatst gemelde opsplits-voorstel
 $script:splitAction = 'null'   # keuze uit het Mira-schermpje (eenmalig door de extensie opgehaald)
+# Instellingen-relais (Mira-instellingenpaneel <-> snelbalk):
+$script:wie      = 'null'  # door de snelbalk gepushte uitloop-personen + huidige keuze (JSON)
+$script:wieSet   = ''      # door het paneel gekozen persoon-id (eenmalig door de snelbalk opgehaald)
+$script:updCheck = $false  # door het paneel gevraagde update-controle (eenmalig door de snelbalk opgehaald)
+$script:updResult = 'null' # resultaat van de update-controle (door de snelbalk gezet, door het paneel gelezen)
 # ZorgDomein-relais (Mira <-> Zorgdomein Infused-extensie): linklijst + pending form
 $script:zdLinks = '[]'   # door de extensie gepushte keuzelijst (JSON-array)
 $script:zdOpen  = ''     # door Mira gezette pending-form (eenmalig door de extensie opgehaald)
@@ -173,6 +178,37 @@ while ($true) {
       $a = $script:splitAction; $script:splitAction = 'null'
       Write-Body $res $a
     }
+
+    # Instellingen-relais. De snelbalk POST't de uitloop-personen + huidige keuze (/wie); het
+    # instellingenpaneel GET't 'm, POST't de nieuwe keuze (/wie-set, eenmalig door de snelbalk
+    # opgehaald) en kan een update-controle vragen (/checkupdate).
+    elseif ($path -eq '/wie' -and $req.HttpMethod -eq 'POST') {
+      $script:wie = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/wie' -and $req.HttpMethod -eq 'GET') { Write-Body $res $script:wie }
+    elseif ($path -eq '/wie-set' -and $req.HttpMethod -eq 'POST') {
+      $script:wieSet = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      BLog 'wie-set gezet'
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/wie-set' -and $req.HttpMethod -eq 'GET') {
+      $w = $script:wieSet; $script:wieSet = ''
+      Write-Body $res $(if ($w) { $w } else { 'null' })
+    }
+    elseif ($path -eq '/checkupdate' -and $req.HttpMethod -eq 'POST') {
+      $script:updCheck = $true; $script:updResult = 'null'; BLog 'update-controle gevraagd'
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/checkupdate' -and $req.HttpMethod -eq 'GET') {
+      $c = $script:updCheck; $script:updCheck = $false
+      Write-Body $res ('{"check":' + (JBool $c) + '}')
+    }
+    elseif ($path -eq '/updresult' -and $req.HttpMethod -eq 'POST') {
+      $script:updResult = (New-Object System.IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+      Write-Body $res '{"ok":true}'
+    }
+    elseif ($path -eq '/updresult' -and $req.HttpMethod -eq 'GET') { Write-Body $res $script:updResult }
 
     # Keuzelijst met ZorgDomein-formulieren. De extensie POST't 'm, Mira GET't 'm voor de flyout.
     elseif ($path -eq '/zd-links' -and $req.HttpMethod -eq 'POST') {
