@@ -1331,12 +1331,83 @@ var SYNX={
 "T90.00":["diabetes mellitus"],
 "P70.01":["ziekte van alzheimer","morbus alzheimer"]
 };
+/* Lekensynoniemen-uitbreiding (2026-12-08): extra veelgetypte leken-/vaktermen voor
+ * reeds bestaande ICPC-codes. Alleen onmiskenbare termen; korte dubbelzinnige
+ * afkortingen bewust weggelaten. Wordt samengevoegd via maps=[SYN,SYNX,SYN3]. */
+var SYN3={
+"L91.00":["heupartrose","knieartrose","artrose heup","artrose knie","versleten heup","versleten knie","slijtage heup","slijtage knie","gewrichtsslijtage"],
+"D92.00":["divertikels","divertikel","divertikulitis","uitstulpingen darm"],
+"D94.02":["ziekte van crohn","crohn","morbus crohn"],
+"D94.01":["colitis ulcerosa","chronische darmontsteking"],
+"D05.00":["anale jeuk","jeukende anus","jeuk rond de anus"],
+"D95.01":["kloofje anus","anale kloof","scheurtje anus","fissuur anus"],
+"D22.00":["aarsmaden","wormen","maden","oxyuren","spoelwormen"],
+"D84.03":["refluxoesofagitis","slokdarmontsteking door maagzuur","reflux met ontsteking"],
+"H82.01":["ziekte van meniere","meniere","syndroom van meniere"],
+"L79.01":["whiplash","whiplashtrauma","zweepslagletsel nek"],
+"L83.01":["nekhernia","hernia in de nek","cervicale hernia"],
+"L87.00":["ganglion","peesganglion","overbeen","peescyste"],
+"L95.00":["osteoporose","botontkalking","broze botten","botverlies"],
+"L96.01":["meniscusscheur","gescheurde meniscus","meniscus","meniscusletsel"],
+"L98.03":["hallux valgus","knobbel grote teen","scheve grote teen"],
+"L98.04":["hamerteen","klauwteen","kromme teen"],
+"N93.00":["carpaal tunnel syndroom","carpaletunnelsyndroom","cts","beklemde polszenuw"],
+"N04.00":["rusteloze benen","restless legs","onrustige benen"],
+"N79.00":["hersenschudding","commotio","commotio cerebri"],
+"N91.00":["aangezichtsverlamming","bell","bellse parese","facialisparese","halfzijdige gezichtsverlamming"],
+"N92.00":["aangezichtspijn","trigeminusneuralgie","zenuwpijn in het gezicht"],
+"N17.01":["draaiduizeligheid","draaierig","alsof alles draait"],
+"S94.01":["ingegroeide teennagel","ingroeiende nagel","ingegroeide nagel"],
+"S97.01":["open been","beenzweer","ulcus cruris"],
+"S97.03":["diabetische voet","diabetisch voetulcus","suikervoet","voetwond bij suiker"],
+"S93.01":["atheroomcyste","talgkliercyste","vetcyste","grutterszak"],
+"S78.00":["lipoom","vetbult","vetknobbel","vetbobbel"],
+"S99.02":["ouderdomswrat","seborroische wrat","verruca seborroica"],
+"S99.11":["actinische keratose","zonlichtbeschadiging huid","zonnevlek ruw"],
+"S99.04":["vitiligo","witte vlekken op de huid","pigmentverlies"],
+"S88.01":["contacteczeem","contactallergie van de huid"],
+"S88.04":["zonneallergie","zonne-eczeem","fotodermatose","zonne-uitslag"],
+"S90.00":["pityriasis rosea","roos van gibert"],
+"S92.02":["hidradenitis","acne inversa","ontstoken zweetklieren"],
+"S21.01":["droge huid","schilferende huid","xerosis"],
+"S85.00":["pilonidale cyste","haarnestcyste","sinus pilonidalis","stuitfistel"],
+"S70.02":["postherpetische neuralgie","zenuwpijn na gordelroos"],
+"F70.00":["bindvliesontsteking","conjunctivitis","ontstoken bindvlies"],
+"F84.00":["maculadegeneratie","leeftijdsgebonden maculadegeneratie"],
+"K92.01":["etalagebenen","claudicatio","claudicatio intermittens","etalageziekte"],
+"L92.00":["frozen shoulder","bevroren schouder","phs"],
+"L99.03":["dupuytren","ziekte van dupuytren","kromtrekkende vingers"],
+"L99.07":["patellofemoraal syndroom","voorste kniepijn","pijn achter de knieschijf"],
+"L99.06":["syndroom van tietze","tietze","pijnlijke ribaanhechting"],
+"L99.04":["trigger finger","hokkende vinger","springvinger"],
+"L99.02":["peesschedeontsteking","de quervain","tendovaginitis"],
+"L88.02":["ziekte van bechterew","bechterew","spondylitis ankylopoetica"],
+"L17.01":["metatarsalgie","pijn in de voorvoet"],
+"N05.00":["tintelende vingers","tintelingen","slapende handen","doof gevoel vingers"],
+"A75.00":["ziekte van pfeiffer","pfeiffer","klierkoorts","mononucleosis"],
+"R83.03":["covid","corona","coronavirus","covid-19","sars-cov-2"],
+"R83.04":["long covid","langdurige covid","post-covid"],
+"A76.03":["hand-voet-mondziekte","handvoetmondziekte"],
+"P02.01":["ptss","posttraumatische stressstoornis","posttraumatische stress"],
+"P79.02":["dwang","dwangstoornis","dwangneurose","ocd","obsessieve compulsieve stoornis"],
+"P99.01":["autisme","autismespectrumstoornis","ass","asperger"],
+"T06.00":["eetstoornis","boulimie","boulimia nervosa","vreetbuien"],
+"T06.01":["anorexia","anorexia nervosa","magerzucht"],
+"P15.01":["alcoholisme","alcoholverslaving","drankprobleem"],
+"Y73.00":["prostaatontsteking","prostatitis"],
+"Y74.02":["bijbalontsteking","epididymitis"],
+"Y99.01":["zaadbaltorsie","torsio testis","gedraaide zaadbal","gedraaide testikel"],
+"W10.00":["morning-afterpil","morning after pil","noodpil","morgen-na-pil"],
+"L74.02":["gebroken teen","teen gebroken","teenbreuk"],
+"R99.02":["neuspoliep","poliep in de neus"],
+"R99.01":["scheef neustussenschot","neusschotverkromming","septumdeviatie"]
+};
 // diacritics weghalen (ï->i, ë->e, é->e ...) zodat zoeken zonder puntjes ook werkt
 function fold(s){s=String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();/* medische spellingvarianten canoniek maken (Grieks/Latijn <-> NL fonetisch): faryngitis==pharyngitis, trombose==thrombose, rinitis==rhinitis, anemie==anaemie, kyste==cyste, enz. */s=s.replace(/sch/g,"\u0001").replace(/ch/g,"\u0002");s=s.replace(/ph/g,"f").replace(/rh/g,"r").replace(/th/g,"t").replace(/ae/g,"e").replace(/y/g,"i").replace(/c/g,"k").replace(/kk/g,"k");s=s.replace(/\u0002/g,"ch").replace(/\u0001/g,"sch");return s;}
 var PRIMF={};for(var _pk in PRIM)PRIMF[fold(_pk)]=PRIM[_pk];
 /* STEM: concept-stam die als deelstring in een SAMENGESTELDE zoekterm mag voorkomen (bv. achillespeestendinopathie bevat "tendin" -> Tendovaginitis/tendinitis). Uitbreidbaar. */
 var STEM={"tendin":"L99.02"};var STEMF={};for(var _sk in STEM)STEMF[fold(_sk)]=STEM[_sk];
-(function(){var byc={},maps=[SYN,SYNX];for(var i=0;i<ICPC.length;i++)byc[ICPC[i].code]=ICPC[i];for(var m=0;m<maps.length;m++)for(var c in maps[m]){var it=byc[c];if(it)it.syn=(it.syn||[]).concat(maps[m][c]);}for(var j=0;j<ICPC.length;j++){var x=ICPC[j];x.tf=fold(x.titel.toLowerCase());x.sf=(x.syn||[]).map(fold);}})();
+(function(){var byc={},maps=[SYN,SYNX,SYN3];for(var i=0;i<ICPC.length;i++)byc[ICPC[i].code]=ICPC[i];for(var m=0;m<maps.length;m++)for(var c in maps[m]){var it=byc[c];if(it)it.syn=(it.syn||[]).concat(maps[m][c]);}for(var j=0;j<ICPC.length;j++){var x=ICPC[j];x.tf=fold(x.titel.toLowerCase());x.sf=(x.syn||[]).map(fold);}})();
 window.MiraICPC={list:ICPC,
  search:function(q,max){q=fold((q||"").trim().toLowerCase());if(q.length<1)return[];max=max||8;var stemCode="";for(var _k in STEMF){if(q.indexOf(_k)>=0){stemCode=STEMF[_k];break;}}var toks=q.split(/\s+/).filter(function(t){return t.length>0;}),multi=toks.length>1,qesc=q.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),qre=new RegExp("(^|[^a-zà-ÿ])"+qesc+"([^a-zà-ÿ]|$)");var o=[];for(var i=0;i<ICPC.length;i++){var it=ICPC[i],sc=0,code=it.code.toLowerCase(),tit=it.tf;if(code===q)sc=100;else if(code.indexOf(q)===0)sc=92;else if(tit===q)sc=86;else if(tit.indexOf(q)===0)sc=80;else if(qre.test(tit))sc=76;else if(tit.indexOf(q)!==-1)sc=58;if(sc===0&&!multi&&it.sf){for(var s=0;s<it.sf.length;s++){var sy=it.sf[s];if(sy===q)sc=Math.max(sc,64);else if(sy.indexOf(q)===0)sc=Math.max(sc,60);else if(sy.indexOf(q)!==-1)sc=Math.max(sc,50);}}if(sc===0&&multi){var allT=true;for(var t=0;t<toks.length;t++){if(tit.indexOf(toks[t])===-1){allT=false;break;}}if(allT)sc=68;else{var hay=tit+" "+(it.sf?it.sf.join(" "):"");var allH=true;for(var u=0;u<toks.length;u++){if(hay.indexOf(toks[u])===-1){allH=false;break;}}if(allH)sc=62;}}if(stemCode&&it.code===stemCode)sc=Math.max(sc,78);if(sc>0&&PRIMF[q]===it.code)sc=90;if(sc>0)o.push({it:it,sc:sc});}o.sort(function(a,b){return b.sc-a.sc||a.it.code.localeCompare(b.it.code);});return o.slice(0,max).map(function(x){return x.it;});},
  byCode:function(code){code=(code||"").trim().toUpperCase();for(var i=0;i<ICPC.length;i++)if(ICPC[i].code===code)return ICPC[i];return null;}};})();
