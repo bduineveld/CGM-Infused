@@ -26,6 +26,7 @@ let lastSplitSig = "";
 let DEBUG = false;             // debug-logging naar de brug (aan/uit via de snelbalk)
 const SW_BOOT = Date.now();    // start van DEZE service-worker-instantie (nieuwe regel = herstart = was in slaap)
 let bootLogged = false;
+let lastCsMsg = Date.now();    // laatste teken van leven van het content-script (ping/state/dbg); lang stil = tab bevroren/getthrottled
 
 // Stuur een debug-regel naar de brug (alleen als debug aanstaat); die schrijft 'm met tijdstempel.
 function dbg(src, msg) {
@@ -89,6 +90,7 @@ chrome.runtime.onConnect.addListener(function (port) {
   try { port.postMessage({ type: "dbg", on: DEBUG }); } catch (e) {}   // nieuw tabblad de huidige debug-stand geven
   port.onMessage.addListener(function (msg) {
     if (!msg) return;
+    lastCsMsg = Date.now();   // elk bericht (ping/state/dbg) = tab leeft nog
     if (msg.type === "dbg") { dbg("cs", msg.line); return; }   // debug-regel uit het content-script doorgeven
     if (msg.type === "state") {
       if (typeof msg.recording === "boolean") recording = msg.recording;
@@ -138,7 +140,24 @@ async function tick() {
   try {
     const j = await fetch(BRIDGE + "/cmd").then(function (r) { return r.json(); });
     if (j) setDebug(j.debug);
-    if (j && j.cmd) { dbg("sw", "cmd '" + j.cmd + "' -> " + (j.cmd === "focus" ? "tabblad naar voren" : "doorgestuurd naar Tandem")); if (j.cmd === "focus") focusTandem(); else forwardCmd(j.cmd); }
+    if (j && j.cmd) {
+      if (j.cmd === "focus") { dbg("sw", "cmd 'focus' -> tabblad naar voren"); focusTandem(); }
+      else {
+        // De poort is verbonden, maar bij een op de achtergrond BEVROREN/GETHROTTLED Edge-tab
+        // verwerkt het content-script het doorgestuurde bericht pas als de tab weer naar voren komt
+        // (debug-log liet 43 s vertraging zien tot 'tab zichtbaar'). Is het content-script lang stil
+        // (geen ping/state), dan is de tab vermoedelijk bevroren: haal 'm naar voren om te ontdooien.
+        // Het bericht blijft in de wachtrij staan en wordt dan alsnog meteen uitgevoerd.
+        var stil = Date.now() - lastCsMsg;
+        forwardCmd(j.cmd);
+        if (stil > 18000) {
+          dbg("sw", "cmd '" + j.cmd + "' doorgestuurd, maar content-script " + Math.round(stil / 1000) + "s stil (tab bevroren?) -> Tandem naar voren halen om te ontdooien");
+          focusTandemTabs();
+        } else {
+          dbg("sw", "cmd '" + j.cmd + "' -> doorgestuurd naar Tandem");
+        }
+      }
+    }
     // Opsplits-actie uit het Mira-schermpje (eenmalig): stuur als 'splitapply' naar Tandem.
     const sa = await fetch(BRIDGE + "/splitaction").then(function (r) { return r.json(); }).catch(function () { return null; });
     if (sa && sa.action) ports.forEach(function (p) { try { p.postMessage({ type: "cmd", cmd: "splitapply", payload: sa }); } catch (e) {} });
